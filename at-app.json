@@ -5,7 +5,12 @@
       "assets": {
         "shows-remote-windows-amd64.exe": "shows-remote.exe"
       },
-      "entry": "shows-remote.exe"
+      "entry": "shows-remote.exe",
+      "registers": {
+        "logs": [
+          "%LOCALAPPDATA%\\shows-remote\\shows-remote.log"
+        ]
+      }
     }
   }
 }
