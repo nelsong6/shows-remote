@@ -20,7 +20,7 @@ shell wrapper or NAS media is part of this package.
 .\scripts\dev.ps1 run upstairspc
 ```
 
-Debug Cargo output stays warm in `D:\build\shows-remote\cargo` with at most four
+Debug Cargo output stays warm in `D:\agents\build\shows-remote\cargo` with at most four
 jobs. Protocol changes are checked against the desktop's `/remote/info`
 before controls. The desktop-owned `shows-control` crate is pinned by immutable
 Git revision and read from Forgejo's `nelsong6/shows` with the git CLI

@@ -5,7 +5,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-$cache = if ($env:SHOWS_REMOTE_TARGET_DIR) { $env:SHOWS_REMOTE_TARGET_DIR } else { 'D:\build\shows-remote\cargo' }
+$cache = if ($env:SHOWS_REMOTE_TARGET_DIR) { $env:SHOWS_REMOTE_TARGET_DIR } else { 'D:\agents\build\shows-remote\cargo' }
 $arguments = @('--manifest-path',(Join-Path $repo 'Cargo.toml'),'--locked','-j','4','--target-dir',$cache)
 if ($Mode -eq 'test') { & cargo.exe test @arguments; exit $LASTEXITCODE }
 & cargo.exe build @arguments

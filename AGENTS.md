@@ -15,7 +15,7 @@ independent release SHAs do not have to match. Keep the protocol and behavior
 contract in [docs/remote-control.md](docs/remote-control.md).
 
 Use at most four local Cargo jobs and keep debug builds warm in
-`D:\build\shows-remote\cargo`. No optimized local builds on the gaming PC.
+`D:\agents\build\shows-remote\cargo`. No optimized local builds on the gaming PC.
 `scripts/dev.ps1 test` runs portable client tests;
 `scripts/dev.ps1 run upstairspc status --json` tries the debug client against that PC's
 player. `--local` exercises it against a local player.

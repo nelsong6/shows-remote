@@ -10,7 +10,7 @@ From the feature worktree, at most four Cargo jobs (this is a gaming PC):
 
 ```powershell
 .\scripts\dev.ps1 test
-cargo build --locked -j 4 --target-dir D:\build\shows-remote\cargo --bins --examples
+cargo build --locked -j 4 --target-dir D:\agents\build\shows-remote\cargo --bins --examples
 ```
 
 Check each exit code. CI runs the same tests on Linux and Windows, signs the Windows
@@ -42,8 +42,8 @@ New-Item -ItemType Directory -Force $qa, "$qa\session-set" | Out-Null
 @{ machines = @{ thispc = @{ computer = $env:COMPUTERNAME } } } | ConvertTo-Json -Depth 3 |
     Set-Content "$qa\inventory.json"
 $player = Start-Process -PassThru -WindowStyle Hidden -RedirectStandardOutput "$qa\player.out" `
-    D:\build\shows-remote\cargo\debug\examples\fake_player.exe 47911
-$exe = 'D:\build\shows-remote\cargo\debug\shows-remote.exe'
+    D:\agents\build\shows-remote\cargo\debug\examples\fake_player.exe 47911
+$exe = 'D:\agents\build\shows-remote\cargo\debug\shows-remote.exe'
 tmux-throwaway start srqa -- -d -s system -x 120 -y 35
 tmux -L srqa set-environment -g SHOWS_CONTROL_PORT 47911
 tmux -L srqa set-environment -g SHOWS_REMOTE_LOG "$qa\remote.log"
