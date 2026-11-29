@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "apps": {
+    "shows-remote": {
+      "assets": {
+        "shows-remote-windows-amd64.exe": "shows-remote.exe"
+      },
+      "entry": "shows-remote.exe"
+    }
+  }
+}
