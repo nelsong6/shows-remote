@@ -51,7 +51,7 @@ rather than showing the stale surface from before it was hidden.
 
 Every session logs what it tried, sent and got back to
 `%LOCALAPPDATA%\shows-remote\shows-remote.log`. Read it from any PC with
-`log-search <words> --app shows-remote`; the target's half is under `--pc <target>`.
+`search logs <words> --app shows-remote`; the target's half is under `--pc <target>`.
 
 ```powershell
 shows-remote upstairspc status

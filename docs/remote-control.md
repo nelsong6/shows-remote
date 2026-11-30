@@ -122,7 +122,7 @@ round. The target owns playback and all authoritative NAS transactions.
 
 - **L1. One file, in the pile.** The client appends to
   `%LOCALAPPDATA%\shows-remote\shows-remote.log` on its PC, and log-ship sends it to
-  the pile (`log-search --app shows-remote`). `start` names the `v0.1.N` release.
+  the pile (`search logs --app shows-remote`). `start` names the `v0.1.N` release.
   Each line is the house's one log line, written by logline (AHT-204): local time to
   the millisecond with its zone, `pid=`, the level (`info`, `warn`, `error`), the event,
   then the event's `name=value` fields and `role=client`, so it reads by time beside
