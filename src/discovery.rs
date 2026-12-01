@@ -79,7 +79,7 @@ fn inventory() -> Result<Vec<Target>, String> {
 }
 
 pub fn choose() -> Result<Option<Target>, String> {
-    picker::executable()?;
+    picker::pane()?;
     loop {
         println!("Looking for running Shows instances…");
         let candidates = inventory()?;

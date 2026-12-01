@@ -1,6 +1,7 @@
-//! fzt owns its terminal while a picker is open; no shell interprets its output.
+//! A picker is fzt's in a tmux popup over the remote's pane, drawn by the fzt-automate tmux
+//! keeps running (tmux's display-picker, FZTA-25), so no program starts for it; no shell
+//! interprets its output.
 use std::io::Write;
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 pub struct Choice {
@@ -30,20 +31,24 @@ pub fn rows(choices: &[Choice]) -> String {
         .collect()
 }
 
-pub fn executable() -> Result<PathBuf, String> {
-    let root =
-        std::env::var_os("ProgramFiles").ok_or("The managed fzt installation requires Windows")?;
-    let path = PathBuf::from(root).join("at-home/fzt/current/fzt.exe");
-    if !path.is_file() {
-        return Err(
-            "fzt is not installed. Run home-sync sync to install the home terminal tools.".into(),
-        );
-    }
-    Ok(path)
+/// The tmux pane the pickers open over: they open through tmux.
+pub fn pane() -> Result<String, String> {
+    std::env::var("TMUX_PANE")
+        .map_err(|_| "The pickers open through tmux, and this isn't running in tmux".into())
 }
 
 pub fn select(title: &str, choices: &[Choice]) -> Result<Option<String>, String> {
-    let mut child = Command::new(executable()?)
+    let pane = pane()?;
+    let mut child = Command::new("tmux")
+        .args([
+            "display-picker",
+            "-t",
+            &pane,
+            "-b",
+            "none",
+            "#{@fzt-automate}",
+            "pick",
+        ])
         .args([
             "--border",
             "--title",
@@ -57,9 +62,9 @@ pub fn select(title: &str, choices: &[Choice]) -> Result<Option<String>, String>
         ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
+        .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Could not open fzt: {e}"))?;
+        .map_err(|e| format!("Could not open the picker through tmux: {e}"))?;
     let written = child
         .stdin
         .take()
@@ -69,16 +74,20 @@ pub fn select(title: &str, choices: &[Choice]) -> Result<Option<String>, String>
     if output.status.code() == Some(130) {
         return Ok(None);
     }
-    written.map_err(|e| format!("Could not send choices to fzt: {e}"))?;
+    written.map_err(|e| format!("Could not send choices to the picker: {e}"))?;
     if !output.status.success() {
-        return Err(format!("fzt exited with {}", output.status));
+        let said = String::from_utf8_lossy(&output.stderr);
+        return Err(match said.trim() {
+            "" => format!("The picker exited with {}", output.status),
+            said => format!("The picker failed: {said}"),
+        });
     }
     let id = String::from_utf8(output.stdout)
         .map_err(|e| e.to_string())?
         .trim()
         .to_owned();
     if !choices.iter().any(|c| c.id == id) {
-        return Err("fzt returned an unknown selection".into());
+        return Err("The picker returned an unknown selection".into());
     }
     Ok(Some(id))
 }
