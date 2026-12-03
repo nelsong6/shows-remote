@@ -658,7 +658,7 @@ checksum = "616ec5685824bcc94416c6d4a7a446eea774a31efd7062c8480ba6fd06d7a6e5"
 [[package]]
 name = "logline"
 version = "0.1.0"
-source = "git+https://forgejo.romaine.life/romaine-life/logline?tag=v0.1.5#6f316ae591f17e16b1180287132f6f192a0f46aa"
+source = "git+https://forgejo.romaine.life/romaine-life/logline?tag=v0.1.6#7d9cf1e1e298557316134d58264975fb4b58004b"
 dependencies = [
  "chrono",
  "regex",
