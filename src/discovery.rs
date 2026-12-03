@@ -1,3 +1,4 @@
+use crate::log;
 use crate::{
     current,
     picker::{self, Choice},
@@ -6,7 +7,6 @@ use crate::{
 };
 use serde_json::Value;
 use shows_control::Command;
-use shows_remote::log;
 use std::path::PathBuf;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -79,7 +79,8 @@ fn inventory() -> Result<Vec<Target>, String> {
 }
 
 pub fn choose() -> Result<Option<Target>, String> {
-    picker::pane()?;
+    // Fail before looking for instances when the pickers have no world to open in.
+    drop(picker::world()?);
     loop {
         println!("Looking for running Shows instances…");
         let candidates = inventory()?;

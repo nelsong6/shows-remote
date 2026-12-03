@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use shows_remote::log::{self, civil_date};
+use crate::log::{self, civil_date};
 
 const DEVELOPMENT: &str = "development build, not from CI";
 const NO_CHECKOUT: &str = "no checkout on this PC";

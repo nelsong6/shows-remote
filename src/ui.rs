@@ -11,13 +11,13 @@ use serde_json::Value;
 use shows_control::preview::{INTERVAL, VideoPreview};
 use shows_control::{Command, Frame};
 
+use crate::log;
 use crate::{
     clock, current, info,
     picker::{self, Choice},
     text,
     transport::{REQUEST_TIMEOUT, Session},
 };
-use shows_remote::log;
 
 struct Model {
     target: String,

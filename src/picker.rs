@@ -1,8 +1,14 @@
-//! A picker is fzt's in a tmux popup over the remote's pane, drawn by the fzt-automate tmux
-//! keeps running (tmux's display-picker, FZTA-25), so no program starts for it; no shell
-//! interprets its output.
-use std::io::Write;
-use std::process::{Command, Stdio};
+//! A picker is fzt's in a popup over the remote's pane, drawn by the fzt-automate the world
+//! keeps running (FZTA-25), so no program starts for it. The remote asks the world's sessions
+//! role for it in the world's language (a typed `Picker`, ATT-55): the choices go as typed
+//! rows and the pick comes back as the row's number, so no shell or text format is between.
+use at_language::{Caller, Picker, PickerAnswer, Row, Target, World, picker_answer, target};
+
+/// The world the remote's pane is in: Nelson's (`at`).
+const WORLD: &str = "at";
+
+/// The program that draws the picker, by the capability that names it.
+const CAPABILITY: &str = "fzt-automate";
 
 pub struct Choice {
     pub id: String,
@@ -10,6 +16,7 @@ pub struct Choice {
     pub description: String,
 }
 
+/// A row's text with its control characters made spaces, as the picker draws one line a row.
 fn field(value: &str) -> String {
     value
         .chars()
@@ -17,91 +24,127 @@ fn field(value: &str) -> String {
         .collect()
 }
 
-pub fn rows(choices: &[Choice]) -> String {
+/// The choices as the picker's rows, each numbered by its place in `choices`.
+pub fn rows(choices: &[Choice]) -> Vec<Row> {
     choices
         .iter()
-        .map(|c| {
-            format!(
-                "{}\t{}\t{}\n",
-                field(&c.name),
-                field(&c.description),
-                field(&c.id)
-            )
+        .zip(0u32..)
+        .map(|(c, id)| Row {
+            depth: 0,
+            name: field(&c.name),
+            description: field(&c.description),
+            hint: String::new(),
+            id,
+            tags: Vec::new(),
         })
         .collect()
 }
 
-/// The tmux pane the pickers open over: they open through tmux.
-pub fn pane() -> Result<String, String> {
-    std::env::var("TMUX_PANE")
-        .map_err(|_| "The pickers open through tmux, and this isn't running in tmux".into())
+/// The world the pickers open in, connected.
+pub fn world() -> Result<World, String> {
+    World::connect(WORLD)
+        .map_err(|e| format!("The pickers open through the world, and it isn't reachable: {e}"))
+}
+
+/// The picker the world shows over the caller's pane. fzt reads each row as depth, name,
+/// description, hint, number and tags (the sessions role writes them so); it searches the
+/// name and description and prints the number.
+fn request(title: &str, choices: &[Choice]) -> Picker {
+    let args = [
+        "pick",
+        "--border",
+        "--title",
+        title,
+        "--header",
+        "Action\tDetails",
+        "--tiered",
+        "--nth",
+        "1,2",
+        "--accept-nth",
+        "4",
+    ];
+    Picker {
+        target: Some(Target {
+            target: Some(target::Target::Caller(Caller {})),
+        }),
+        border_lines: Some("none".into()),
+        capability: CAPABILITY.into(),
+        args: args.iter().map(|&arg| arg.to_owned()).collect(),
+        rows: rows(choices),
+        ..Picker::default()
+    }
+}
+
+/// The choice picked, by its id; `None` when the picker is cancelled.
+fn picked(answer: &PickerAnswer, choices: &[Choice]) -> Result<Option<String>, String> {
+    match answer.result {
+        Some(picker_answer::Result::Row(row)) => usize::try_from(row)
+            .ok()
+            .and_then(|row| choices.get(row))
+            .map(|choice| Some(choice.id.clone()))
+            .ok_or_else(|| "The picker returned an unknown selection".into()),
+        Some(picker_answer::Result::Cancelled(_)) | None => Ok(None),
+    }
 }
 
 pub fn select(title: &str, choices: &[Choice]) -> Result<Option<String>, String> {
-    let pane = pane()?;
-    let mut child = Command::new("tmux")
-        .args([
-            "display-picker",
-            "-t",
-            &pane,
-            "-b",
-            "none",
-            "#{@fzt-automate}",
-            "pick",
-        ])
-        .args([
-            "--border",
-            "--title",
-            title,
-            "--header",
-            "Action\tDetails",
-            "--nth",
-            "1,2",
-            "--accept-nth",
-            "3",
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("Could not open the picker through tmux: {e}"))?;
-    let written = child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(rows(choices).as_bytes());
-    let output = child.wait_with_output().map_err(|e| e.to_string())?;
-    if output.status.code() == Some(130) {
-        return Ok(None);
-    }
-    written.map_err(|e| format!("Could not send choices to the picker: {e}"))?;
-    if !output.status.success() {
-        let said = String::from_utf8_lossy(&output.stderr);
-        return Err(match said.trim() {
-            "" => format!("The picker exited with {}", output.status),
-            said => format!("The picker failed: {said}"),
-        });
-    }
-    let id = String::from_utf8(output.stdout)
-        .map_err(|e| e.to_string())?
-        .trim()
-        .to_owned();
-    if !choices.iter().any(|c| c.id == id) {
-        return Err("The picker returned an unknown selection".into());
-    }
-    Ok(Some(id))
+    let answer = world()?
+        .picker(request(title, choices))
+        .map_err(|e| format!("The picker failed: {e}"))?;
+    picked(&answer, choices)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn choice(id: &str, name: &str, description: &str) -> Choice {
+        Choice {
+            id: id.into(),
+            name: name.into(),
+            description: description.into(),
+        }
+    }
+
     #[test]
     fn target_text_cannot_inject_picker_rows_or_actions() {
-        let rows = rows(&[Choice {
-            id: "play".into(),
-            name: "a\nquit".into(),
-            description: "x\ty\u{1b}[31m".into(),
-        }]);
-        assert_eq!(rows, "a quit\tx y [31m\tplay\n");
+        let rows = rows(&[choice("play", "a\nquit", "x\ty\u{1b}[31m")]);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name, "a quit");
+        assert_eq!(rows[0].description, "x y [31m");
+        assert_eq!(rows[0].id, 0);
+    }
+
+    #[test]
+    fn a_pick_is_the_choice_at_its_row() {
+        let choices = [choice("play", "Play", ""), choice("quit", "Quit", "")];
+        let row = |row| PickerAnswer {
+            result: Some(picker_answer::Result::Row(row)),
+            ..PickerAnswer::default()
+        };
+        assert_eq!(picked(&row(1), &choices), Ok(Some("quit".into())));
+        assert!(picked(&row(2), &choices).is_err());
+        let cancelled = PickerAnswer {
+            result: Some(picker_answer::Result::Cancelled(at_language::Done {})),
+            ..PickerAnswer::default()
+        };
+        assert_eq!(picked(&cancelled, &choices), Ok(None));
+    }
+
+    #[test]
+    fn the_picker_is_over_the_callers_pane_and_returns_the_row_number() {
+        let request = request("Shows", &[choice("play", "Play", "now")]);
+        assert_eq!(request.capability, "fzt-automate");
+        assert!(matches!(
+            request.target.and_then(|t| t.target),
+            Some(target::Target::Caller(_))
+        ));
+        let accept = request
+            .args
+            .iter()
+            .position(|a| a == "--accept-nth")
+            .unwrap();
+        assert_eq!(request.args[accept + 1], "4");
+        assert_eq!(request.rows[0].name, "Play");
     }
 }
