@@ -4,9 +4,6 @@
 //! rows and the pick comes back as the row's number, so no shell or text format is between.
 use at_language::{Caller, Picker, PickerAnswer, Row, Target, World, picker_answer, target};
 
-/// The world the remote's pane is in: Nelson's (`at`).
-const WORLD: &str = "at";
-
 /// The program that draws the picker, by the capability that names it.
 const CAPABILITY: &str = "fzt-automate";
 
@@ -40,9 +37,11 @@ pub fn rows(choices: &[Choice]) -> Vec<Row> {
         .collect()
 }
 
-/// The world the pickers open in, connected.
+/// The world the pickers open in, connected: the one this program's pane is in, found by
+/// asking the worlds (the language's `World::connect_caller`), never named here.
 pub fn world() -> Result<World, String> {
-    World::connect(WORLD)
+    World::connect_caller()
+        .map(|mine| mine.world)
         .map_err(|e| format!("The pickers open through the world, and it isn't reachable: {e}"))
 }
 
