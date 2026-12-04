@@ -85,9 +85,9 @@ installer; the remote does not check for updates on every opening. Defender skip
 that folder through home-sync's exclusion for every managed tool, and home-sync
 refuses a release not signed by the at-terminal certificate.
 
-The instance picker and command palette open as tmux popups over the remote's
-pane, drawn by the fzt-automate tmux keeps running (`tmux display-picker`,
-FZTA-25), so no program starts for them. Outside tmux they say so and fail.
+The instance picker and command palette open as popups of the world over the remote's
+pane, drawn by the fzt-automate the world keeps running (`picker open`,
+FZTA-25), so no program starts for them. Outside the world they say so and fail.
 
 Discovery reads `\\NelsonNAS\files\shell-config-profile-home\machine\state.json`.
 `SHOWS_REMOTE_INVENTORY` can select another inventory file with the same

@@ -1,8 +1,8 @@
 //! A picker is fzt's in a popup over the remote's pane, drawn by the fzt-automate the world
 //! keeps running (FZTA-25), so no program starts for it. The remote asks the world's sessions
-//! role for it in the world's language (a typed `Picker`, ATT-55): the choices go as typed
+//! role for it in the world's language (a typed `PickerOpen`, ATT-55): the choices go as typed
 //! rows and the pick comes back as the row's number, so no shell or text format is between.
-use at_language::{Caller, Picker, PickerAnswer, Row, Target, World, picker_answer, target};
+use at_language::{Caller, PickerAnswer, PickerOpen, Row, Target, World, picker_answer, target};
 
 /// The program that draws the picker, by the capability that names it.
 const CAPABILITY: &str = "fzt-automate";
@@ -48,7 +48,7 @@ pub fn world() -> Result<World, String> {
 /// The picker the world shows over the caller's pane. fzt reads each row as depth, name,
 /// description, hint, number and tags (the sessions role writes them so); it searches the
 /// name and description and prints the number.
-fn request(title: &str, choices: &[Choice]) -> Picker {
+fn request(title: &str, choices: &[Choice]) -> PickerOpen {
     let args = [
         "pick",
         "--border",
@@ -62,7 +62,7 @@ fn request(title: &str, choices: &[Choice]) -> Picker {
         "--accept-nth",
         "4",
     ];
-    Picker {
+    PickerOpen {
         target: Some(Target {
             target: Some(target::Target::Caller(Caller {})),
         }),
@@ -70,7 +70,7 @@ fn request(title: &str, choices: &[Choice]) -> Picker {
         capability: CAPABILITY.into(),
         args: args.iter().map(|&arg| arg.to_owned()).collect(),
         rows: rows(choices),
-        ..Picker::default()
+        ..PickerOpen::default()
     }
 }
 
@@ -88,7 +88,7 @@ fn picked(answer: &PickerAnswer, choices: &[Choice]) -> Result<Option<String>, S
 
 pub fn select(title: &str, choices: &[Choice]) -> Result<Option<String>, String> {
     let answer = world()?
-        .picker(request(title, choices))
+        .picker_open(request(title, choices))
         .map_err(|e| format!("The picker failed: {e}"))?;
     picked(&answer, choices)
 }

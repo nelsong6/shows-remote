@@ -7,7 +7,7 @@ edition = "2024"
 # The world's language: the pickers are a typed Picker request to the world's sessions role.
 # LOCAL ONLY (ATT-55, before the cutover): the language's worktree beside this checkout. At
 # the cutover it becomes a git dependency by its release tag, and anvil writes the bumps.
-at-language = { path = "../../../../at-protocol/.claude/worktrees/att-55-ordos-names/gen/rust" } # LOCAL ONLY
+at-language = { path = "../../../../at-protocol/.claude/worktrees/ord-23-names/gen/rust" } # LOCAL ONLY
 clap = { version = "4.6", features = ["derive", "string"] }
 crossterm = "0.29.0"
 logline = { git = "https://forgejo.romaine.life/romaine-life/logline", tag = "v0.1.8" }
