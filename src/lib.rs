@@ -7,6 +7,7 @@ mod discovery;
 mod info;
 pub mod log;
 mod picker;
+mod ready;
 pub mod token;
 pub mod transport;
 mod ui;

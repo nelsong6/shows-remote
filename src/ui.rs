@@ -15,7 +15,7 @@ use crate::log;
 use crate::{
     clock, current, info,
     picker::{self, Choice},
-    text,
+    ready, text,
     transport::{REQUEST_TIMEOUT, Session},
 };
 
@@ -482,6 +482,18 @@ fn palette_command(model: &Model, action: &str) -> Option<Command> {
 }
 
 /// True returns to instance selection; false quits the remote.
+/// Draws one frame on the terminal, and once it is there (`Terminal::draw` flushes before it
+/// returns) says so through `drawn` (ready.rs: the world is told this copy is up).
+fn show<B: ratatui::backend::Backend>(
+    terminal: &mut ratatui::Terminal<B>,
+    render: impl FnOnce(&mut TerminalFrame),
+    drawn: impl FnOnce(),
+) -> Result<(), String> {
+    terminal.draw(render).map_err(|e| e.to_string())?;
+    drawn();
+    Ok(())
+}
+
 pub fn run(mut session: Session, target: &str, local: bool) -> Result<bool, String> {
     let id = session.send(Command::Watch {})?;
     let mut model = Model {
@@ -520,9 +532,11 @@ pub fn run(mut session: Session, target: &str, local: bool) -> Result<bool, Stri
             if let Some(session) = connection.as_mut() {
                 model.request_preview(session);
             }
-            terminal
-                .draw(|frame| draw(frame, &model, if local { "this PC" } else { target }))
-                .map_err(|e| e.to_string())?;
+            show(
+                &mut terminal,
+                |frame| draw(frame, &model, if local { "this PC" } else { target }),
+                ready::drawn,
+            )?;
             if !event::poll(Duration::from_millis(100)).map_err(|e| e.to_string())? {
                 continue;
             }
@@ -685,6 +699,38 @@ mod tests {
         });
         assert!(model.preview.is_none());
         assert!(model.preview_pending.is_none());
+    }
+
+    /// The world is told only once the frame is on the terminal: while the frame is drawn it
+    /// hasn't been, and once it has, the terminal holds the frame.
+    #[test]
+    fn the_world_is_told_once_the_first_frame_is_on_the_terminal() {
+        let model = Model::connecting(1);
+        let mut terminal = Terminal::new(TestBackend::new(60, 12)).unwrap();
+        let told = std::cell::Cell::new(false);
+        let mut told_while_drawing = None;
+        show(
+            &mut terminal,
+            |frame| {
+                told_while_drawing = Some(told.get());
+                draw(frame, &model, "upstairspc");
+            },
+            || told.set(true),
+        )
+        .unwrap();
+        assert_eq!(told_while_drawing, Some(false));
+        assert!(told.get());
+        let on_screen: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect();
+        assert!(
+            on_screen.contains("Shows Remote"),
+            "the terminal holds no frame:\n{on_screen}"
+        );
     }
 
     #[test]
