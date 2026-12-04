@@ -9,6 +9,8 @@ language = "rust"
 crate = "shows-remote"
 function = "shows_remote::run"
 kind = "pane"
+# Up once started: it connects only for a picker or a token (src/picker.rs, src/token.rs).
+readiness = "started"
 
 [[registers.logs]]
 app = "shows-remote"
