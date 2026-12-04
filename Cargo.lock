@@ -441,6 +441,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "gostrings"
+version = "0.1.0"
+source = "git+https://forgejo.romaine.life/romaine-life/gostrings?tag=v0.1.4#0cfa9cbfa783b97826a1e70c20c684c9e9447a2b"
+
+[[package]]
 name = "hashbrown"
 version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -658,9 +663,10 @@ checksum = "616ec5685824bcc94416c6d4a7a446eea774a31efd7062c8480ba6fd06d7a6e5"
 [[package]]
 name = "logline"
 version = "0.1.0"
-source = "git+https://forgejo.romaine.life/romaine-life/logline?tag=v0.1.6#7d9cf1e1e298557316134d58264975fb4b58004b"
+source = "git+https://forgejo.romaine.life/romaine-life/logline?tag=v0.1.8#8ecd29c9dad7c696eb913fd99641fc3a6c678576"
 dependencies = [
  "chrono",
+ "gostrings",
  "regex",
 ]
 
@@ -730,7 +736,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 [[package]]
 name = "one-copy"
 version = "0.1.0"
-source = "git+https://forgejo.romaine.life/romaine-life/one-copy?tag=v0.1.1#e6b219cd41866cb7ec7c91d8c9cd2aeec181cd72"
+source = "git+https://forgejo.romaine.life/romaine-life/one-copy?tag=v0.1.2#b7c58b92ff918aa40e15f0dde9b2040431afffca"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
