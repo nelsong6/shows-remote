@@ -19,12 +19,19 @@ struct Stamp<'a> {
     built: Option<&'a str>,
 }
 
-const BUILD: Stamp = Stamp {
-    repo: option_env!("GITHUB_REPOSITORY"),
-    server: option_env!("GITHUB_SERVER_URL"),
-    version: option_env!("VERSION"),
-    built: option_env!("BUILD_TIME"),
-};
+/// This build's stamp, from buildinfo: the one ordos gave this role when it started (its
+/// component's own release), or the one compiled into a build made on its own. Read at run
+/// time, so ordos's build passes no per-release value to this crate's compile, which
+/// recompiled it on every release (ORD-23).
+fn build() -> Stamp<'static> {
+    let given = |value: &'static str| (!value.is_empty()).then_some(value);
+    Stamp {
+        repo: given(buildinfo::repo()),
+        server: given(buildinfo::server()),
+        version: given(buildinfo::tag()),
+        built: given(buildinfo::built()),
+    }
+}
 
 fn present(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|value| !value.is_empty())
@@ -124,7 +131,7 @@ fn release(version: Option<&str>) -> String {
 
 /// The release version, which is how `--version` and the log name the build.
 pub fn version() -> String {
-    release(BUILD.version)
+    release(build().version)
 }
 
 fn panel(stamp: Stamp, now: i64, exe: io::Result<PathBuf>, repos: &Path, log: String) -> String {
@@ -155,7 +162,7 @@ pub fn text() -> String {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs() as i64);
     panel(
-        BUILD,
+        build(),
         now,
         std::env::current_exe(),
         Path::new(REPOS),
