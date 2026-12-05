@@ -14,7 +14,7 @@ round. The target owns playback and all authoritative NAS transactions.
   a computer. The at-menu entry launches the generic app without a target.
   The interactive run (no command) is one copy
   ([FP-17](https://openproject.home.romaine.life/wp/FP-17)): it holds
-  [one-copy](https://forgejo.romaine.life/romaine-life/one-copy)'s `shows-remote` lock
+  [one-copy](https://forgejo.romaine.life/ordos/one-copy)'s `shows-remote` lock
   for its life, taken after the terminal check and before it sets the title, and a
   second one prints `shows-remote is already open` and exits 1. One-shot commands never
   take the lock, so scripts and Claude sessions run them while the remote is open.
@@ -61,11 +61,11 @@ round. The target owns playback and all authoritative NAS transactions.
   **Play the … playlist** lists the target's other playlists (its status
   `playlists`) and is likewise available without a loaded episode, so a drained
   playlist can be left. The target saves the choice and resumes that playlist where
-  it was left ([playlist invariants](https://forgejo.romaine.life/nelsong6/shows/src/branch/main/docs/feature-contracts/round-and-advance.md#playlists));
+  it was left ([playlist invariants](https://forgejo.romaine.life/ordos/shows/src/branch/main/docs/feature-contracts/round-and-advance.md#playlists));
   the title shows the playlist from live status.
 
 - **C1. Existing round semantics.** Skip, previous, defer and show navigation use
-  the overlay's runner. [round-and-advance.md](https://forgejo.romaine.life/nelsong6/shows/src/branch/main/docs/feature-contracts/round-and-advance.md) invariants
+  the overlay's runner. [round-and-advance.md](https://forgejo.romaine.life/ordos/shows/src/branch/main/docs/feature-contracts/round-and-advance.md) invariants
   I7, D1–D3, P1–P2 and M1–M3 remain unchanged. Name selection resolves uniquely
   within the target's current round. Ambiguous or absent names issue no play.
 - **C2. Explicit play/pause.** They set a state, never toggle implicitly. The

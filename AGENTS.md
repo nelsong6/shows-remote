@@ -1,7 +1,7 @@
 # shows-remote
 
 Independent Windows terminal client for Shows. The player lives in
-`nelsong6/shows`; it owns playback, the NAS SQLite database, video capture and the
+`ordos/shows`; it owns playback, the NAS SQLite database, video capture and the
 versioned HTTP/SSE protocol. This app never starts a player or reads that database.
 
 `src/` owns the CLI, terminal UI, fzt discovery/palette, and the direct HTTP transport.

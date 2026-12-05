@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use shows_remote::log::{self, civil_date};
+use crate::log::{self, civil_date};
 
 const DEVELOPMENT: &str = "development build, not from CI";
 const NO_CHECKOUT: &str = "no checkout on this PC";
@@ -168,7 +168,7 @@ mod tests {
     use super::*;
 
     const STAMPED: Stamp = Stamp {
-        repo: Some("nelsong6/shows-remote"),
+        repo: Some("ordos/shows-remote"),
         server: Some("https://forgejo.romaine.life/"),
         version: Some("v0.1.4"),
         built: Some("1793661240"),
@@ -196,10 +196,10 @@ mod tests {
     #[test]
     fn a_ci_build_names_its_repo_link_release_and_age() {
         let text = panel(STAMPED, NOW, exe(), Path::new("missing"), LOG.into());
-        assert_eq!(line(&text, "Repo"), "nelsong6/shows-remote");
+        assert_eq!(line(&text, "Repo"), "ordos/shows-remote");
         assert_eq!(
             line(&text, "Link"),
-            "https://forgejo.romaine.life/nelsong6/shows-remote"
+            "https://forgejo.romaine.life/ordos/shows-remote"
         );
         assert_eq!(line(&text, "Version"), "v0.1.4");
         assert_eq!(line(&text, "Log"), LOG);
@@ -238,7 +238,7 @@ mod tests {
             Path::new("missing"),
             LOG.into(),
         );
-        assert_eq!(line(&text, "Repo"), "nelsong6/shows-remote");
+        assert_eq!(line(&text, "Repo"), "ordos/shows-remote");
         assert_eq!(line(&text, "Link"), DEVELOPMENT);
     }
 

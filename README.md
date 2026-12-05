@@ -1,7 +1,7 @@
 # shows-remote
 
 Control an already running Shows player from a terminal. This repository owns
-the terminal UI, fzt instance picker and palette, CLI, builds and releases. The [Shows desktop](https://forgejo.romaine.life/nelsong6/shows) owns
+the terminal UI, fzt instance picker and palette, CLI, builds and releases. The [Shows desktop](https://forgejo.romaine.life/ordos/shows) owns
 playback, video capture and the authoritative NAS database.
 
 Run `shows-remote`, or **apps → shows remote** in the at menu. `/` opens commands;
@@ -23,7 +23,7 @@ shell wrapper or NAS media is part of this package.
 Debug Cargo output stays warm in `D:\agents\build\shows-remote\cargo` with at most four
 jobs. Protocol changes are checked against the desktop's `/remote/info`
 before controls. The desktop-owned `shows-control` crate is pinned by immutable
-Git revision and read from Forgejo's `nelsong6/shows` with the git CLI
+Git revision and read from Forgejo's `ordos/shows` with the git CLI
 (`.cargo/config.toml`), signed in by git's credential helper here and by
 a short-lived token from the job's identity in CI (FORGEJO-29, SES-267); Forgejo answers only on the home
 network, so a source build needs it. Client and player release SHAs can differ while both implement protocol 1.
@@ -50,8 +50,8 @@ exclusion (SHREMOTE-3) are retired; the log stays in that folder.
 
 ## Source history
 
-The client was extracted from `nelsong6/shows` at
+The client was extracted from `ordos/shows` at
 `8fe9064e031e6f0893c9de134b972776c46a5eea`. The permanent
-[`history/from-shows`](https://forgejo.romaine.life/nelsong6/shows-remote/src/branch/history/from-shows)
+[`history/from-shows`](https://forgejo.romaine.life/ordos/shows-remote/src/branch/history/from-shows)
 branch preserves the subtree's authors, commits and file history; main follows
 the normal squash-merged PR workflow. The desktop no longer carries a client copy.

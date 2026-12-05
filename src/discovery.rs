@@ -1,12 +1,12 @@
+use crate::log;
 use crate::{
     current,
     picker::{self, Choice},
-    text,
+    ready, text,
     transport::{Session, valid_host},
 };
 use serde_json::Value;
 use shows_control::Command;
-use shows_remote::log;
 use std::path::PathBuf;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -79,9 +79,17 @@ fn inventory() -> Result<Vec<Target>, String> {
 }
 
 pub fn choose() -> Result<Option<Target>, String> {
-    picker::pane()?;
+    // Fail before looking for instances when the pickers have no world to open in.
+    drop(picker::world()?);
     loop {
-        println!("Looking for running Shows instances…");
+        // The first line the remote shows: the world is told this copy is up once it is on
+        // the terminal (ready.rs).
+        ready::say(
+            &mut std::io::stdout(),
+            "Looking for running Shows instances…",
+            ready::drawn,
+        )
+        .map_err(|e| format!("Could not write to the terminal: {e}"))?;
         let candidates = inventory()?;
         let (tx, rx) = std::sync::mpsc::channel();
         for target in candidates.iter().cloned() {

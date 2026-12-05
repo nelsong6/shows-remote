@@ -3,7 +3,7 @@
 //! key stays with romaine-auth; this app forbids unsafe code and never touches it.
 
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -52,7 +52,8 @@ fn out_file() -> PathBuf {
 
 fn requested() -> Result<(String, u64), String> {
     let file = out_file();
-    let run = Command::new("romaine-auth")
+    // romaine-auth is a role of the world: this build's ordos.exe runs it (ordos.md 2.1).
+    let run = at_language::role::command("romaine-auth")?
         .args(["home-token", "--role", "shows", "--out"])
         .arg(&file)
         .stdin(Stdio::null())

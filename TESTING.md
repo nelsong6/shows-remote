@@ -45,26 +45,26 @@ $player = Start-Process -PassThru -WindowStyle Hidden -RedirectStandardOutput "$
     D:\agents\build\shows-remote\cargo\debug\examples\fake_player.exe 47911
 $exe = 'D:\agents\build\shows-remote\cargo\debug\shows-remote.exe'
 tmux-throwaway start srqa -- -d -s system -x 120 -y 35
-tmux -L srqa set-environment -g SHOWS_CONTROL_PORT 47911
-tmux -L srqa set-environment -g SHOWS_REMOTE_LOG "$qa\remote.log"
-tmux -L srqa set-environment -g SHOWS_REMOTE_INVENTORY "$qa\inventory.json"
-tmux -L srqa set-environment -g ONE_COPY_SCOPE srqa
-tmux -L srqa set -g '@session-set-dir' ("$qa\session-set" -replace '\\', '/')
-tmux -L srqa new-window -d -M shows-remote -t system: -o remain-on-exit=relaunch $exe
-tmux -L srqa list-windows -t system -F '#{window_index} #{window_name} #{@shows-remote-window} #{remain-on-exit}'
-tmux -L srqa capture-pane -p -t system:shows-remote
+ordos -L srqa environment set -g SHOWS_CONTROL_PORT 47911
+ordos -L srqa environment set -g SHOWS_REMOTE_LOG "$qa\remote.log"
+ordos -L srqa environment set -g SHOWS_REMOTE_INVENTORY "$qa\inventory.json"
+ordos -L srqa environment set -g ONE_COPY_SCOPE srqa
+ordos -L srqa option set -g '@session-set-dir' ("$qa\session-set" -replace '\\', '/')
+ordos -L srqa tab new -d -M shows-remote -t system: -o remain-on-exit=relaunch $exe
+ordos -L srqa tab list -t system -F '#{tab_index} #{tab_name} #{@shows-remote-window} #{remain-on-exit}'
+ordos -L srqa pane capture -p -t system:shows-remote
 ```
 
 Shows remote is a system-session app: the at menu's entry is
-`system:shows-remote tool:shows-remote`, which fzt-automate runs as the `new-window -M`
+`system:shows-remote tool:shows-remote`, which fzt-automate runs as the `tab new -M`
 line above (D:\repos\at\README.md, `system:`), with no arguments. The test's variables go
-in the server's environment, not `-e`: a `reopen-window` rerun drops `-e` variables and
+in the server's environment, not `-e`: a `tab reopen` rerun drops `-e` variables and
 would reach his real inventory. `ONE_COPY_SCOPE` gives the test copy a one-copy lock of
 its own; without it, the picker finds his open remote's lock and exits with
 `shows-remote is already open`. To check a release instead of a development build, set
 `$exe` to the managed program `tool:shows-remote` names, `C:\Program Files\at-home\shows-remote\current\shows-remote.exe`; never copy it
 anywhere. Keys go to whatever program has the pane, so capture before every key, and
-read `capture-pane -e` to see which row fzt has highlighted before Enter.
+read `pane capture -e` to see which row fzt has highlighted before Enter.
 
 Check what the change affects:
 
@@ -73,7 +73,7 @@ Check what the change affects:
   the picker's title says no instance is running and the row reads `Unavailable: Open
   Shows on this PC`; Refresh instances checks again.
 - **Controller:** the title reads `Shows Remote → this PC`, the round and the key line
-  show, and the window title is `Shows remote` (`tmux -L srqa display -p -t system:shows-remote
+  show, and the window title is `Shows remote` (`ordos -L srqa message show -p -t system:shows-remote
   '#{pane_title}'`; the window itself is named `shows-remote` after its `system:` mark). Space, `n`, `b`, arrows and `+`/`-` show their result from the
   player's status, and `player.out` lists each control. `v` shows the preview failure
   without disabling controls. Stopping the fake player shows Disconnected; `r` after
@@ -84,35 +84,35 @@ Check what the change affects:
 - **Info:** Repo, Link, Version, Built, Installed, Checkout and Log. A local build reads
   `development build, not from CI` on the stamped lines; a release shows
   its `v0.1.N` and the versioned path. Any key closes it.
-- **Resize:** `tmux -L srqa resize-window -t system:shows-remote -x 40 -y 12`, then back.
+- **Resize:** `ordos -L srqa tab resize -t system:shows-remote -x 40 -y 12`, then back.
 - **Selection:** the app requests no mouse reporting; drag across text in a real
-  at-terminal and paste it. A tmux capture does not exercise selection.
+  at-terminal and paste it. A `pane capture` does not exercise selection.
 - **Log:** `$qa\remote.log` has `instance-chosen`, `connect`, `send` and `reply` lines,
   each starting with an RFC 3339 UTC time.
 - **One copy:** with the remote open, start a second picker beside it
-  (`tmux -L srqa new-window -d -t system: -o remain-on-exit=on $exe ''`): after 5 seconds
+  (`ordos -L srqa tab new -d -t system: -o remain-on-exit=on $exe ''`): after 5 seconds
   its pane is dead with exit status 1 (`#{pane_dead_status}`) and shows
   `shows-remote is already open`, with no picker drawn. A command run meanwhile from a
   shell with the same scope (`$env:ONE_COPY_SCOPE = 'srqa'; $env:SHOWS_CONTROL_PORT = '47911';
   & $exe --local thispc status --json`) answers as before: only the picker run takes the
   lock.
 - **System window:** the window is marked `@shows-remote-window` 1 with
-  `remain-on-exit` `relaunch`; running the `new-window -M` line again leaves one window
+  `remain-on-exit` `relaunch`; running the `tab new -M` line again leaves one tab
   and one process.
 - **Quit:** `q` ends the app and no `shows-remote.exe` remains; the window stays with
   `shows-remote stopped (exit 0). Press Enter to relaunch.`, and Enter starts it again.
 
 ### Restore and reopen-window
 
-A restore and `reopen-window` rerun the pane's start command in its folder. The
+A restore and `tab reopen` rerun the pane's start command in its folder. The
 throwaway has its own session-set folder (above), so it records closed windows:
 
 ```powershell
-tmux -L srqa kill-window -t system:shows-remote
+ordos -L srqa tab kill -t system:shows-remote
 Get-Content "$qa\session-set\closed-windows"
-tmux -L srqa reopen-window -d
-tmux -L srqa list-windows -t system -F '#{window_index} #{window_name} #{@shows-remote-window} #{remain-on-exit}'
-tmux -L srqa capture-pane -p -t system:shows-remote
+ordos -L srqa tab reopen -d
+ordos -L srqa tab list -t system -F '#{tab_index} #{tab_name} #{@shows-remote-window} #{remain-on-exit}'
+ordos -L srqa pane capture -p -t system:shows-remote
 ```
 
 `closed-windows` holds the app's line, its process is gone, and the reopened window is
@@ -133,8 +133,8 @@ A change to what he sees is shown to him before it ships, in his own window: run
 test build on the throwaway server from the isolated check above, then put it in the
 bottom half of his pane with `tmux-throwaway show <server>` (its `-t` names a session
 on that server, not his pane). Before telling him what it shows, read what he
-will see: the shown pane is alive (`tmux display -p -t <shown pane> '#{pane_dead}'`
-prints `0`), `tmux -L <server> capture-pane -p` shows the case you're describing, and
+will see: the shown pane is alive (`message show -p -t <shown pane> '#{pane_dead}'`
+prints `0`), `ordos -L <server> pane capture -p` shows the case you're describing, and
 every pane of your own window on `at` is captured and read. The turn his answer
 settles it, end the server with `tmux-throwaway end <server>` and close the shown pane
 if it stays (AHT-114).
@@ -153,12 +153,12 @@ Documentation-only changes need no restart.
    reuse a pane ID from an earlier session.
 
    ```powershell
-   tmux list-panes -a -F '#{pane_id}|#{pane_current_command}|#{pane_pid}|#{pane_start_command}'
+   pane list -a -F '#{pane_id}|#{pane_current_command}|#{pane_pid}|#{pane_start_command}'
    Get-CimInstance Win32_Process -Filter "Name='shows-remote.exe'" |
        Select-Object ProcessId, ParentProcessId, ExecutablePath, CreationDate
    ```
 
-3. Capture it (`tmux capture-pane -e -p -t <pane>`) and note his place: the picker or
+3. Capture it (`pane capture -e -p -t <pane>`) and note his place: the picker or
    the controller, which PC (`Shows Remote → <name>`), and whether the video view is on.
    If the palette, a search or the info panel is open, he is in the middle of
    something: leave the pane until it is closed.
@@ -167,12 +167,12 @@ Documentation-only changes need no restart.
    one string goes through a shell, which splits it at the space.
 
    ```powershell
-   tmux respawn-pane -k -t <pane> 'C:\Program Files\at-home\shows-remote\current\shows-remote.exe'
+   pane respawn -k -t <pane> 'C:\Program Files\at-home\shows-remote\current\shows-remote.exe'
    ```
 
    Ending the remote never touches the player, so the TV keeps playing.
 5. Put him back: on the picker, `Down`, type the PC's name, confirm the highlighted row
-   with `capture-pane -e`, Enter; then `v` if the video view was on. Send no playback
+   with `pane capture -e`, Enter; then `v` if the video view was on. Send no playback
    key: those change his TV.
 6. Read it back: the process's `ExecutablePath` and `CreationDate` are the new program,
    started after the install, and the capture shows the controller on the same PC and
