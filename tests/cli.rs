@@ -324,11 +324,24 @@ fn a_log_that_cannot_be_written_leaves_the_session_and_its_pipes_alone() {
     assert!(output.stderr.is_empty(), "{:?}", output.stderr);
 }
 
+/// shows-remote copied alone into `folder`: no world's ordos.exe beside it, so romaine-auth,
+/// a role it starts through the ordos.exe beside itself (at_language::role::command), can't run.
+/// In a world batch the members' tests build beside ordos.exe itself, whose romaine-auth signs
+/// in with the runner PC's own session (ORD-46, world batch 23).
+fn remote_alone(folder: &std::path::Path, log: &std::path::Path) -> Command {
+    let exe = std::path::Path::new(env!("CARGO_BIN_EXE_shows-remote"));
+    let alone = folder.join(exe.file_name().unwrap());
+    std::fs::copy(exe, &alone).unwrap();
+    let mut command = Command::new(alone);
+    command.env("SHOWS_REMOTE_LOG", log);
+    command
+}
+
 #[test]
 fn a_target_on_another_pc_needs_a_sign_in_before_anything_is_sent() {
     let folder = tempfile::tempdir().unwrap();
     let log = folder.path().join("shows-remote.log");
-    let output = remote(&log)
+    let output = remote_alone(folder.path(), &log)
         .env("PATH", folder.path())
         .env("SHOWS_REMOTE_PORT", "1")
         .args(["127.0.0.1", "status"])
