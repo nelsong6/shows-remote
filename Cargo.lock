@@ -100,7 +100,7 @@ checksum = "d92bec98840b8f03a5ff5413de5293bfcd8bf96467cf5452609f939ec6f5de16"
 [[package]]
 name = "at-language"
 version = "0.0.0"
-source = "git+https://forgejo.romaine.life/ordos/language?tag=v0.1.0#b146891f0532af2b78038aad9e836b1fb6009d84"
+source = "git+https://forgejo.romaine.life/ordos/language#85a1fc0d981d2c82bb73ed664e1eba44624334af"
 dependencies = [
  "cc",
  "libc",
@@ -129,7 +129,7 @@ checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 [[package]]
 name = "buildinfo"
 version = "0.1.0"
-source = "git+https://forgejo.romaine.life/ordos/buildinfo?tag=v0.1.12#fe4765afee316731458140b441209900b7a0df5e"
+source = "git+https://forgejo.romaine.life/ordos/buildinfo#fe4765afee316731458140b441209900b7a0df5e"
 dependencies = [
  "goos",
  "gopath",
@@ -761,7 +761,7 @@ checksum = "616ec5685824bcc94416c6d4a7a446eea774a31efd7062c8480ba6fd06d7a6e5"
 [[package]]
 name = "logline"
 version = "0.1.0"
-source = "git+https://forgejo.romaine.life/ordos/logline?tag=v0.1.10#85d94773f4a9bb87ece4ce3304069a68c11fac7c"
+source = "git+https://forgejo.romaine.life/ordos/logline#85d94773f4a9bb87ece4ce3304069a68c11fac7c"
 dependencies = [
  "chrono",
  "gostrings",
@@ -834,7 +834,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 [[package]]
 name = "one-copy"
 version = "0.1.0"
-source = "git+https://forgejo.romaine.life/ordos/one-copy?tag=v0.1.2#b7c58b92ff918aa40e15f0dde9b2040431afffca"
+source = "git+https://forgejo.romaine.life/ordos/one-copy#af85f48ca9c4fa86cd57aae897e090cf36fea897"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -1190,7 +1190,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 [[package]]
 name = "shows-control"
 version = "0.1.0"
-source = "git+https://forgejo.romaine.life/ordos/shows?tag=v0.1.30#5f1a38665877d725144fde99ee7b47e50f0f1713"
+source = "git+https://forgejo.romaine.life/ordos/shows-control#2607406819509f334b1b12f6d69ae4b0f9bad8b0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1199,7 +1199,7 @@ dependencies = [
 
 [[package]]
 name = "shows-remote"
-version = "0.1.0"
+version = "0.1.14"
 dependencies = [
  "at-language",
  "buildinfo",
