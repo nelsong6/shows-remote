@@ -329,8 +329,9 @@ fn a_log_that_cannot_be_written_leaves_the_session_and_its_pipes_alone() {
 /// world batch the members' tests build beside ordos.exe itself, whose romaine-auth signs in
 /// with the runner PC's own session (ORD-46, world batch 23). A hard link, not a copy: on Linux
 /// a copy just written can't be run while another test's fork holds its write handle ("Text
-/// file busy", world batch 33), and a link has none. `folder` is under Cargo's own temp folder
-/// for this target, so it is on the binary's file system.
+/// file busy", world batch 33), and a link has none. `folder` is a folder of its own inside the
+/// binary's: on the binary's file system, which Cargo's temp folder needn't be (a world batch's
+/// combined build put it on another, world batch 40), and with no ordos.exe in it.
 fn remote_alone(folder: &std::path::Path, log: &std::path::Path) -> Command {
     let exe = std::path::Path::new(env!("CARGO_BIN_EXE_shows-remote"));
     let alone = folder.join(exe.file_name().unwrap());
@@ -342,7 +343,10 @@ fn remote_alone(folder: &std::path::Path, log: &std::path::Path) -> Command {
 
 #[test]
 fn a_target_on_another_pc_needs_a_sign_in_before_anything_is_sent() {
-    let folder = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let beside = std::path::Path::new(env!("CARGO_BIN_EXE_shows-remote"))
+        .parent()
+        .unwrap();
+    let folder = tempfile::tempdir_in(beside).unwrap();
     let log = folder.path().join("shows-remote.log");
     let output = remote_alone(folder.path(), &log)
         .env("PATH", folder.path())
