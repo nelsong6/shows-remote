@@ -52,7 +52,7 @@ fn out_file() -> PathBuf {
 
 fn requested() -> Result<(String, u64), String> {
     let file = out_file();
-    // romaine-auth is a role of the world: this build's ordos.exe runs it (ordos.md 2.1).
+    // romaine-auth is a role of the world: this build's ix.exe runs it (ix.md 2.1).
     let run = at_language::role::command("romaine-auth")?
         .args(["home-token", "--role", "shows", "--out"])
         .arg(&file)

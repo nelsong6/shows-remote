@@ -45,14 +45,14 @@ $player = Start-Process -PassThru -WindowStyle Hidden -RedirectStandardOutput "$
     D:\agents\build\shows-remote\cargo\debug\examples\fake_player.exe 47911
 $exe = 'D:\agents\build\shows-remote\cargo\debug\shows-remote.exe'
 tmux-throwaway start srqa -- -d -s system -x 120 -y 35
-ordos -L srqa environment set -g SHOWS_CONTROL_PORT 47911
-ordos -L srqa environment set -g SHOWS_REMOTE_LOG "$qa\remote.log"
-ordos -L srqa environment set -g SHOWS_REMOTE_INVENTORY "$qa\inventory.json"
-ordos -L srqa environment set -g ONE_COPY_SCOPE srqa
-ordos -L srqa option set -g '@session-set-dir' ("$qa\session-set" -replace '\\', '/')
-ordos -L srqa tab new -d -M shows-remote -t system: -o remain-on-exit=relaunch $exe
-ordos -L srqa tab list -t system -F '#{tab_index} #{tab_name} #{@shows-remote-window} #{remain-on-exit}'
-ordos -L srqa pane capture -p -t system:shows-remote
+ix -L srqa environment set -g SHOWS_CONTROL_PORT 47911
+ix -L srqa environment set -g SHOWS_REMOTE_LOG "$qa\remote.log"
+ix -L srqa environment set -g SHOWS_REMOTE_INVENTORY "$qa\inventory.json"
+ix -L srqa environment set -g ONE_COPY_SCOPE srqa
+ix -L srqa option set -g '@session-set-dir' ("$qa\session-set" -replace '\\', '/')
+ix -L srqa tab new -d -M shows-remote -t system: -o remain-on-exit=relaunch $exe
+ix -L srqa tab list -t system -F '#{tab_index} #{tab_name} #{@shows-remote-window} #{remain-on-exit}'
+ix -L srqa pane capture -p -t system:shows-remote
 ```
 
 Shows remote is a system-session app: the at menu's entry is
@@ -73,7 +73,7 @@ Check what the change affects:
   the picker's title says no instance is running and the row reads `Unavailable: Open
   Shows on this PC`; Refresh instances checks again.
 - **Controller:** the title reads `Shows Remote → this PC`, the round and the key line
-  show, and the window title is `Shows remote` (`ordos -L srqa message show -p -t system:shows-remote
+  show, and the window title is `Shows remote` (`ix -L srqa message show -p -t system:shows-remote
   '#{pane_title}'`; the window itself is named `shows-remote` after its `system:` mark). Space, `n`, `b`, arrows and `+`/`-` show their result from the
   player's status, and `player.out` lists each control. `v` shows the preview failure
   without disabling controls. Stopping the fake player shows Disconnected; `r` after
@@ -84,13 +84,13 @@ Check what the change affects:
 - **Info:** Repo, Link, Version, Built, Installed, Checkout and Log. A local build reads
   `development build, not from CI` on the stamped lines; a release shows
   its `v0.1.N` and the versioned path. Any key closes it.
-- **Resize:** `ordos -L srqa tab resize -t system:shows-remote -x 40 -y 12`, then back.
+- **Resize:** `ix -L srqa tab resize -t system:shows-remote -x 40 -y 12`, then back.
 - **Selection:** the app requests no mouse reporting; drag across text in a real
   at-terminal and paste it. A `pane capture` does not exercise selection.
 - **Log:** `$qa\remote.log` has `instance-chosen`, `connect`, `send` and `reply` lines,
   each starting with an RFC 3339 UTC time.
 - **One copy:** with the remote open, start a second picker beside it
-  (`ordos -L srqa tab new -d -t system: -o remain-on-exit=on $exe ''`): after 5 seconds
+  (`ix -L srqa tab new -d -t system: -o remain-on-exit=on $exe ''`): after 5 seconds
   its pane is dead with exit status 1 (`#{pane_dead_status}`) and shows
   `shows-remote is already open`, with no picker drawn. A command run meanwhile from a
   shell with the same scope (`$env:ONE_COPY_SCOPE = 'srqa'; $env:SHOWS_CONTROL_PORT = '47911';
@@ -108,11 +108,11 @@ A restore and `tab reopen` rerun the pane's start command in its folder. The
 throwaway has its own session-set folder (above), so it records closed windows:
 
 ```powershell
-ordos -L srqa tab kill -t system:shows-remote
+ix -L srqa tab kill -t system:shows-remote
 Get-Content "$qa\session-set\closed-windows"
-ordos -L srqa tab reopen -d
-ordos -L srqa tab list -t system -F '#{tab_index} #{tab_name} #{@shows-remote-window} #{remain-on-exit}'
-ordos -L srqa pane capture -p -t system:shows-remote
+ix -L srqa tab reopen -d
+ix -L srqa tab list -t system -F '#{tab_index} #{tab_name} #{@shows-remote-window} #{remain-on-exit}'
+ix -L srqa pane capture -p -t system:shows-remote
 ```
 
 `closed-windows` holds the app's line, its process is gone, and the reopened window is
@@ -134,7 +134,7 @@ test build on the throwaway server from the isolated check above, then put it in
 bottom half of his pane with `tmux-throwaway show <server>` (its `-t` names a session
 on that server, not his pane). Before telling him what it shows, read what he
 will see: the shown pane is alive (`message show -p -t <shown pane> '#{pane_dead}'`
-prints `0`), `ordos -L <server> pane capture -p` shows the case you're describing, and
+prints `0`), `ix -L <server> pane capture -p` shows the case you're describing, and
 every pane of your own window on `at` is captured and read. The turn his answer
 settles it, end the server with `tmux-throwaway end <server>` and close the shown pane
 if it stays (AHT-114).

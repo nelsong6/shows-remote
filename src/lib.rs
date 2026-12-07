@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 //! The Shows remote: its command line, its terminal UI and the connection to a Shows
-//! desktop. `run` is the whole program; the `shows-remote` binary and ordos's
+//! desktop. `run` is the whole program; the `shows-remote` binary and ix's
 //! `shows-remote` role both call it.
 
 mod discovery;
@@ -227,7 +227,7 @@ fn print_status(status: &Value) {
 }
 
 /// The remote as its command line asks: `main` of the `shows-remote` binary, and the
-/// `shows-remote` role of ordos, the world's one executable (ATT-55). `args` is the command
+/// `shows-remote` role of ix, the world's one executable (ATT-55). `args` is the command
 /// line after the program name; the result is the exit code.
 #[must_use]
 pub fn run(args: Vec<OsString>) -> i32 {
