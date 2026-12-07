@@ -1,6 +1,6 @@
 //! The app log, the one the world hands shows-remote's role (kb world-owns-every-log;
-//! `%LOCALAPPDATA%\shows-remote\shows-remote.log` without the launcher; `SHOWS_REMOTE_LOG` names
-//! another file, as the tests do), which log-ship sends to the pile (at-home-tools
+//! `%LOCALAPPDATA%\shows-remote\shows-remote.log` without the launcher; `SHOWS_REMOTE_LOG`
+//! names another file, as the tests do), which log-ship sends to the pile (at-home-tools
 //! `docs/app-logs.md`). Each line is the house's one log line, written by logline
 //! (AHT-204): the time with milliseconds and its zone, the pid, `info`, `warn` or `error`,
 //! the event as the message (`connection-lost`, ...), then the event's fields and `role=`.
