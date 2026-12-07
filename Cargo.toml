@@ -7,18 +7,18 @@ edition = "2024"
 # The world's language: the pickers are a typed Picker request to the world's sessions role.
 # LOCAL ONLY (ATT-55, before the cutover): the language's worktree beside this checkout. At
 # the cutover it becomes a git dependency by its release tag, and anvil writes the bumps.
-at-language = { git = "https://forgejo.romaine.life/ordos/language" }
+at-language = { git = "https://forgejo.romaine.life/ix/language" }
 # Its stamp (version, repo, build time), from ordos when it runs inside ordos (ORD-23).
-buildinfo = { git = "https://forgejo.romaine.life/ordos/buildinfo" }
+buildinfo = { git = "https://forgejo.romaine.life/ix/buildinfo" }
 clap = { version = "4.6", features = ["derive", "string"] }
 crossterm = "0.29.0"
-logline = { git = "https://forgejo.romaine.life/ordos/logline" }
-one-copy = { git = "https://forgejo.romaine.life/ordos/one-copy" }
+logline = { git = "https://forgejo.romaine.life/ix/logline" }
+one-copy = { git = "https://forgejo.romaine.life/ix/one-copy" }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
 serde_json = "1.0.150"
 # The Shows player's control: the shows-control library of the ordos organization (SHOWS-36;
 # the player itself is past ordos's fence).
-shows-control = { git = "https://forgejo.romaine.life/ordos/shows-control" }
+shows-control = { git = "https://forgejo.romaine.life/ix/shows-control" }
 
 [dev-dependencies]
 tiny_http = "0.12.0"

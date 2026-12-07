@@ -206,7 +206,7 @@ mod tests {
         assert_eq!(line(&text, "Repo"), "ordos/shows-remote");
         assert_eq!(
             line(&text, "Link"),
-            "https://forgejo.romaine.life/ordos/shows-remote"
+            "https://forgejo.romaine.life/ix/shows-remote"
         );
         assert_eq!(line(&text, "Version"), "v0.1.4");
         assert_eq!(line(&text, "Log"), LOG);
