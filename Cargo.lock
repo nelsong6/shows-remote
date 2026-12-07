@@ -1199,7 +1199,7 @@ dependencies = [
 
 [[package]]
 name = "shows-remote"
-version = "0.1.21"
+version = "0.1.22"
 dependencies = [
  "at-language",
  "buildinfo",
