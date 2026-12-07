@@ -175,7 +175,7 @@ mod tests {
     use super::*;
 
     const STAMPED: Stamp = Stamp {
-        repo: Some("ix/shows-remote"),
+        repo: Some("ordos/shows-remote"),
         server: Some("https://forgejo.romaine.life/"),
         version: Some("v0.1.4"),
         built: Some("1793661240"),
@@ -203,7 +203,7 @@ mod tests {
     #[test]
     fn a_ci_build_names_its_repo_link_release_and_age() {
         let text = panel(STAMPED, NOW, exe(), Path::new("missing"), LOG.into());
-        assert_eq!(line(&text, "Repo"), "ix/shows-remote");
+        assert_eq!(line(&text, "Repo"), "ordos/shows-remote");
         assert_eq!(
             line(&text, "Link"),
             "https://forgejo.romaine.life/ix/shows-remote"
@@ -245,7 +245,7 @@ mod tests {
             Path::new("missing"),
             LOG.into(),
         );
-        assert_eq!(line(&text, "Repo"), "ix/shows-remote");
+        assert_eq!(line(&text, "Repo"), "ordos/shows-remote");
         assert_eq!(line(&text, "Link"), DEVELOPMENT);
     }
 
