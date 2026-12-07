@@ -50,7 +50,7 @@ minimized or fully covered target window reports that its video is unavailable
 rather than showing the stale surface from before it was hidden.
 
 Every session logs what it tried, sent and got back to
-`%LOCALAPPDATA%\shows-remote\shows-remote.log`. Read it from any PC with
+`%LOCALAPPDATA%\ordos\logs\shows-remote\shows-remote.log`. Read it from any PC with
 `search logs <words> --app shows-remote`; the target's half is under `--pc <target>`.
 
 ```powershell
