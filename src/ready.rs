@@ -1,4 +1,4 @@
-//! Telling the world this copy of the remote is up (ordos.toml's readiness `told`): the move
+//! Telling the world this copy of the remote is up (its readiness `told` in ix/ix's src/main.rs): the move
 //! counts a new copy moved only once it is up (kb ordos-move-moved-means-running), and up is
 //! the moment the remote's interface is first on the terminal: the instance search's first
 //! line, or the remote's first frame when a target was given. Never earlier, never on a timer.
