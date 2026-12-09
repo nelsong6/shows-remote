@@ -9,6 +9,8 @@ ix/decl
 ix/language
 # The app log, in the estate's one line.
 ix/logline
+# shows-control's client holds its HTTP connection (shows_control.h includes netclient.h).
+ix/netclient
 # One full-screen remote at a time.
 ix/one-copy
 ix/platform
