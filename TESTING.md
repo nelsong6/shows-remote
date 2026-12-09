@@ -1,131 +1,79 @@
 # Local testing and updating the running app
 
-The app is Rust, compiled to one native executable. ratatui and crossterm draw the
-controller; the instance picker and the `/` command palette are the shared fzt
-executable home-sync installs. PowerShell below is development tooling only.
+The app is C, built by Ammon into one native executable. ix/tui draws the controller; the
+instance picker and the `/` command palette are the world's pickers, drawn by fzt-automate over
+the remote's pane. PowerShell below is development tooling only.
 
 ## Build and automated checks
 
-From the feature worktree, at most four Cargo jobs (this is a gaming PC):
+From the feature worktree, at most four jobs (this is a gaming PC):
 
 ```powershell
-.\scripts\dev.ps1 test
-cargo build --locked -j 4 --target-dir D:\agents\build\shows-remote\cargo --bins --examples
+ammon . -j 4 --sanitize address
 ```
 
-Check each exit code. CI runs the same tests on Linux and Windows, signs the Windows
-build on every pull request, and on main builds, stamps, signs and releases it.
+Ammon builds the program and each `test/*.c` and runs them under ASan and UBSan; a test's result
+is in `out\test-address\logs\<test>.log`. The C suite also runs LeakSanitizer and ThreadSanitizer
+on Linux, clang-tidy and c-checker: run those too before pushing, and check each exit code.
 
 | Tests | Behavior covered |
 | --- | --- |
-| `tests/cli.rs` | One-shot commands against an in-test player: JSON output, rejected controls, fullscreen, ambiguous show names sending nothing, no implicit target, no interactive mode without a terminal, sign-in before anything goes to another PC, what the log records, an unwritable log |
-| `src/ui.rs` | Palette actions, controls disabled while disconnected or waiting, the video view and its failures, the info panel, small resizes |
-| `src/info.rs` | Stamped and unstamped info panels, Pacific time and elapsed wording, checkout and path failures |
-| `src/log.rs` | The standard logline line with its role, masking through logline's `redact`, the value cap, a log that can't be opened |
-| `src/discovery.rs`, `src/picker.rs` | Inventory parsing, picker rows that target text can't forge |
-| `src/transport.rs`, `src/token.rs` | Reply logging without bodies, token renewal |
+| `test/cli_test.c` | One-shot commands, run in-process against a fake player on loopback (`test/server.h`): JSON output, rejected controls, playlists, fullscreen, ambiguous show names sending nothing, no implicit target, no interactive mode without a terminal, commands while the remote is open, sign-in before anything goes to another PC, what the log records, an unwritable log |
+| `test/ui_test.c` | Palette actions, controls disabled while disconnected or waiting, the video view and its failures, the info panel, readiness after the first frame, small resizes |
+| `test/info_test.c` | The info panel's lines (the stamp, Pacific time and age are ix/buildinfo's, tested there) |
+| `test/log_test.c` | The standard logline line with its role, masking through logline's `redact`, the value cap, a log that can't be opened |
+| `test/discovery_test.c`, `test/picker_test.c` | Inventory parsing, picker rows that target text can't forge, the picker request and its answer |
+| `test/transport_test.c`, `test/token_test.c`, `test/ready_test.c` | Reply logging without bodies, token renewal, readiness told only once a line is shown |
 
-Add a focused test when interaction, protocol or logging behavior changes.
+The tests log to files of their own (`shows_remote_log_use`) and never start a program: the
+sign-in test passes because a test program is no world's, so romaine-auth can't start. Add a
+focused test when interaction, protocol or logging behavior changes.
 
 ## Isolated terminal check
 
-Never point a test at one of Nelson's players: a key in the controller changes what is
-on his TV. `examples/fake_player.rs` is a stand-in player on loopback with a round of
-three fake shows; it applies controls to its own state, pushes them on its status
-stream, prints each control it receives, and answers preview with a visible failure.
-An inventory naming only this PC makes the picker use it, and `SHOWS_REMOTE_LOG`
-keeps test lines out of the real log, which is shipped to the NAS.
+Never point a test at one of Nelson's players: a key in the controller changes what is on his
+TV. The Rust's stand-in player (`examples/fake_player.rs`) was not ported (ORD-239); until it is,
+the controller is checked against no player, which still draws the remote, its Disconnected
+state, the palette, the info panel and resizes. Give the target on the command line (`--local
+thispc`): the picker reads the home inventory on the NAS, which lists his real PCs.
+
+Point `LOCALAPPDATA` at a temporary folder first, so the run's lines go there and not to the real
+log (which is sent to the NAS), and `SHOWS_CONTROL_PORT` at a port nothing listens on:
 
 ```powershell
-$qa = Join-Path $env:TEMP 'shows-remote-qa'
-New-Item -ItemType Directory -Force $qa, "$qa\session-set" | Out-Null
-@{ machines = @{ thispc = @{ computer = $env:COMPUTERNAME } } } | ConvertTo-Json -Depth 3 |
-    Set-Content "$qa\inventory.json"
-$player = Start-Process -PassThru -WindowStyle Hidden -RedirectStandardOutput "$qa\player.out" `
-    D:\agents\build\shows-remote\cargo\debug\examples\fake_player.exe 47911
-$exe = 'D:\agents\build\shows-remote\cargo\debug\shows-remote.exe'
+$qa = Join-Path ([IO.Path]::GetTempPath()) ('shows-remote-qa-' + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path $qa
+$exe = (Resolve-Path .\out\debug\bin\ix.shows-remote.exe).Path
 tmux-throwaway start srqa -- -d -s system -x 120 -y 35
+ordos -L srqa environment set -g LOCALAPPDATA $qa
 ordos -L srqa environment set -g SHOWS_CONTROL_PORT 47911
-ordos -L srqa environment set -g SHOWS_REMOTE_LOG "$qa\remote.log"
-ordos -L srqa environment set -g SHOWS_REMOTE_INVENTORY "$qa\inventory.json"
-ordos -L srqa environment set -g ONE_COPY_SCOPE srqa
-ordos -L srqa option set -g '@session-set-dir' ("$qa\session-set" -replace '\\', '/')
-ordos -L srqa tab new -d -M shows-remote -t system: -o remain-on-exit=relaunch $exe
-ordos -L srqa tab list -t system -F '#{tab_index} #{tab_name} #{@shows-remote-window} #{remain-on-exit}'
+ordos -L srqa tab new -d -M shows-remote -t system: -o remain-on-exit=relaunch $exe --local thispc
 ordos -L srqa pane capture -p -t system:shows-remote
 ```
 
-Shows remote is a system-session app: the at menu's entry is
-`system:shows-remote tool:shows-remote`, which fzt-automate runs as the `tab new -M`
-line above (D:\repos\at\README.md, `system:`), with no arguments. The test's variables go
-in the server's environment, not `-e`: a `tab reopen` rerun drops `-e` variables and
-would reach his real inventory. `ONE_COPY_SCOPE` gives the test copy a one-copy lock of
-its own; without it, the picker finds his open remote's lock and exits with
-`shows-remote is already open`. To check a release instead of a development build, set
-`$exe` to the managed program `tool:shows-remote` names, `C:\Program Files\at-home\shows-remote\current\shows-remote.exe`; never copy it
-anywhere. Keys go to whatever program has the pane, so capture before every key, and
-read `pane capture -e` to see which row fzt has highlighted before Enter.
+The test's variables go in the server's environment, not `-e`: a `tab reopen` rerun drops `-e`
+variables and would reach his real log. The one-copy lock is per user with no scope of its own (the
+Rust's `ONE_COPY_SCOPE` was dropped: one-copy reads no environment, and the world will hand the
+scope in, ORD-166), so while his remote is open the test copy says `shows-remote is already open`;
+commands run regardless. Keys go to whatever program has the pane, so capture before every key.
 
 Check what the change affects:
 
-- **Picker:** this PC listed with the fake show and paused; `Down` puts the cursor on
-  it, typing highlights the best match, Enter connects. With the fake player stopped,
-  the picker's title says no instance is running and the row reads `Unavailable: Open
-  Shows on this PC`; Refresh instances checks again.
-- **Controller:** the title reads `Shows Remote → this PC`, the round and the key line
-  show, and the window title is `Shows remote` (`ordos -L srqa message show -p -t system:shows-remote
-  '#{pane_title}'`; the window itself is named `shows-remote` after its `system:` mark). Space, `n`, `b`, arrows and `+`/`-` show their result from the
-  player's status, and `player.out` lists each control. `v` shows the preview failure
-  without disabling controls. Stopping the fake player shows Disconnected; `r` after
-  restarting it reconnects.
-- **Palette:** `/` opens it with every shortcut's command; type `info`, Enter. Escape
-  clears a query, then closes the palette without running anything. A `/` inside the
-  palette opens fzt's own key help; Escape steps back out.
+- **Controller:** the title reads `Shows Remote → thispc`, the key line shows, and the window title
+  is `Shows remote`. With no player it shows Disconnected; `r` tries again.
+- **Palette:** `/` opens it (through the world's picker) with info, reconnect, change instance and
+  quit; type `info`, Enter. Outside a world it says the pickers open through the world and fail.
 - **Info:** Repo, Link, Version, Built, Installed, Checkout and Log. A local build reads
-  `development build, not from CI` on the stamped lines; a release shows
-  its `v0.1.N` and the versioned path. Any key closes it.
+  `development build, not from CI` on the stamped lines. Any key closes it.
 - **Resize:** `ordos -L srqa tab resize -t system:shows-remote -x 40 -y 12`, then back.
-- **Selection:** the app requests no mouse reporting; drag across text in a real
-  at-terminal and paste it. A `pane capture` does not exercise selection.
-- **Log:** `$qa\remote.log` has `instance-chosen`, `connect`, `send` and `reply` lines,
-  each starting with an RFC 3339 UTC time.
-- **One copy:** with the remote open, start a second picker beside it
-  (`ordos -L srqa tab new -d -t system: -o remain-on-exit=on $exe ''`): after 5 seconds
-  its pane is dead with exit status 1 (`#{pane_dead_status}`) and shows
-  `shows-remote is already open`, with no picker drawn. A command run meanwhile from a
-  shell with the same scope (`$env:ONE_COPY_SCOPE = 'srqa'; $env:SHOWS_CONTROL_PORT = '47911';
-  & $exe --local thispc status --json`) answers as before: only the picker run takes the
-  lock.
-- **System window:** the window is marked `@shows-remote-window` 1 with
-  `remain-on-exit` `relaunch`; running the `tab new -M` line again leaves one tab
-  and one process.
-- **Quit:** `q` ends the app and no `shows-remote.exe` remains; the window stays with
-  `shows-remote stopped (exit 0). Press Enter to relaunch.`, and Enter starts it again.
-
-### Restore and reopen-window
-
-A restore and `tab reopen` rerun the pane's start command in its folder. The
-throwaway has its own session-set folder (above), so it records closed windows:
-
-```powershell
-ordos -L srqa tab kill -t system:shows-remote
-Get-Content "$qa\session-set\closed-windows"
-ordos -L srqa tab reopen -d
-ordos -L srqa tab list -t system -F '#{tab_index} #{tab_name} #{@shows-remote-window} #{remain-on-exit}'
-ordos -L srqa pane capture -p -t system:shows-remote
-```
-
-`closed-windows` holds the app's line, its process is gone, and the reopened window is
-named `shows-remote`, still marked `@shows-remote-window` 1 with `remain-on-exit`
-`relaunch`, and shows the picker. Choose this PC and send Space: the result
-must come back from the fake player's status. The app keeps no target between runs, so
-a restore always returns to the picker.
+- **Log:** `$qa\shows-remote\shows-remote.log` has `start`, `connect-failed` or `connect`, and
+  `disconnected` lines, each the standard logline line with `role=client`.
+- **Quit:** `q` ends the app and its process is gone; the window stays with `remain-on-exit`.
 
 ### Cleanup
 
-`tmux-throwaway end srqa`, `Stop-Process -Id $player.Id`, then remove the
-`shows-remote-qa` folder under `%TEMP%` by its full path. Never end the `at` server or
-every `shows-remote.exe`.
+`tmux-throwaway end srqa`, then remove this run's `shows-remote-qa-*` folder by its full path.
+Never end the `at` server or every `shows-remote.exe`.
 
 ## Previewing a change for Nelson
 
@@ -179,4 +127,4 @@ Documentation-only changes need no restart.
    view.
 
 Use the live `at` server only for these steps and reading back his window: never for
-QA keys or the fake player.
+QA keys.

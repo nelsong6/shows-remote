@@ -149,8 +149,9 @@ round. The target owns playback and all authoritative NAS transactions.
   start a new line.
 - **L5. Never in the way.** Nothing goes to stdout or stderr: those belong to the
   full-screen UI. A write that fails changes nothing about the
-  session; a log that can't be opened at start shows on the info panel's Log row. `SHOWS_REMOTE_LOG` names another
-  file for tests and isolated runs.
+  session; a log that can't be opened at start shows on the info panel's Log row. The tests
+  name a file of their own in code (the Rust's `SHOWS_REMOTE_LOG` was dropped); an isolated
+  run points `LOCALAPPDATA` at a folder of its own.
 
 ## Distribution and evidence
 
@@ -160,11 +161,11 @@ it as a managed tool in `C:\Program Files\at-home\shows-remote\<tag>`, checking 
 signature before switching the `current` junction, and the at menu's
 `system:shows-remote tool:shows-remote` launches that program directly, in one window
 in the `system` session. Installing it never installs or
-restarts a player. Protocol 1 is defined by the
-desktop-owned `shows-control` crate, pinned by immutable Git revision in this
-repository; it requires matching protocol support, not matching release SHAs.
+restarts a player. Protocol 1 is defined by ix/shows-control, which this repository
+uses; it requires matching protocol support, not matching release SHAs. Until the C
+world is born, the C port publishes no release and home-sync keeps the last Rust one.
 
-The desktop's CI covers round/SQLite invariants, HTTP endpoints and the shared
-crate's SSE parsing. This CI covers the CLI against a fake player, terminal
-render/state behavior and the release's signature. Cross-computer checks
+The desktop's CI covers round/SQLite invariants and HTTP endpoints, and ix/shows-control's
+the protocol's SSE parsing. This CI covers the CLI against a fake player and terminal
+render/state behavior. Cross-computer checks
 use released executables and restore playback state after play/pause checks.
