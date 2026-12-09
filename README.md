@@ -12,28 +12,37 @@ It reaches another PC's player directly on port 45832, signing in with a token O
 signs for this PC, so the target needs only the player. No player, libmpv, database,
 shell wrapper or NAS media is part of this package.
 
-## Build and release
+In C (ported from Rust in ORD-239), it is the world's `shows-remote` role
+(`shows_remote_run`); `src/main.c` runs it as its own program for this repo's tests.
+
+| File | What it is |
+| --- | --- |
+| `src/remote.c` | The command line (ix/decl), one-shot commands and their output, the interactive run |
+| `src/transport.c` | One connection to a player (ix/shows-control): a worker runs commands in order, a watcher follows the status stream; what the log records about replies |
+| `src/token.c` | The sign-in for another PC: `romaine-auth home-token`, run as the world's role, and its renewal |
+| `src/discovery.c` | The instance picker: the home inventory, every PC probed at once |
+| `src/picker.c` | The world's pickers (ix/language's PickerOpen), drawn by fzt-automate over this pane |
+| `src/ui.c` | The full-screen remote on ix/tui, its palette and the info panel |
+| `src/ready.c` | Telling the world this copy is up, once its interface is on the terminal |
+| `src/info.c`, `src/log.c`, `src/json.c` | The info panel (ix/buildinfo), the app log (ix/logline), JSON values (yyjson) |
+
+## Build and verify
+
+Ammon builds it and its tests (`-j 4` at most on the gaming PC), under ASan and UBSan:
 
 ```powershell
-.\scripts\dev.ps1 test
-.\scripts\dev.ps1 run upstairspc status --json
-.\scripts\dev.ps1 run upstairspc
+ammon . -j 4 --sanitize address
+.\out\debug\bin\ix.shows-remote.exe upstairspc status --json
 ```
 
-Debug Cargo output stays warm in `D:\agents\build\shows-remote\cargo` with at most four
-jobs. Protocol changes are checked against the desktop's `/remote/info`
-before controls. The desktop-owned `shows-control` crate is pinned by immutable
-Git revision and read from Forgejo's `ordos/shows` with the git CLI
-(`.cargo/config.toml`), signed in by git's credential helper here and by
-a short-lived token from the job's identity in CI (FORGEJO-29, SES-267); Forgejo answers only on the home
-network, so a source build needs it. Client and player release SHAs can differ while both implement protocol 1.
+The libraries it uses are listed in `uses`. Protocol changes are checked against the desktop's
+`/remote/info` before controls; client and player release SHAs can differ while both implement
+protocol 1, which ix/shows-control holds.
 
-Windows and Linux CI run the client tests, and Windows CI signs every build. Only
-main compiles an optimized Windows client, stamping the repo, link, version and build
-time the palette's **info** panel shows. It numbers the release `v0.1.N` with
-pipeline-templates' release-version step and drafts it with the signed
-`shows-remote-windows-amd64.exe`, and pipeline-templates' home-sync workflow
-publishes it and starts home-sync on every home PC.
+Windows and Linux CI run the C suite: the build and tests under the sanitizers, clang-tidy and
+c-checker. Until the C world is born no release is published from this repository (kb
+`c-world-birth-playbook`); home-sync keeps installing the last Rust release, `v0.1.N`, which the
+paragraphs below describe.
 
 home-sync installs it like every managed home tool: `shows-remote` in
 `machine/state.json`'s `tools`, checked against the at-terminal certificate, under

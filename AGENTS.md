@@ -1,41 +1,36 @@
 # shows-remote
 
-Independent Windows terminal client for Shows. The player lives in
-`ordos/shows`; it owns playback, the NAS SQLite database, video capture and the
-versioned HTTP/SSE protocol. This app never starts a player or reads that database.
+Independent terminal client for Shows, in C (ported from Rust in ORD-239). The player lives in
+`ix/shows`; it owns playback, the NAS SQLite database, video capture and the versioned HTTP/SSE
+protocol. This app never starts a player or reads that database. Read README.md for its files and
+build, and [TESTING.md](TESTING.md) before verifying a change or updating the remote Nelson has
+open.
 
-`src/` owns the CLI, terminal UI, fzt discovery/palette, and the direct HTTP transport.
-Another PC's player is reached on its network port with a token OpenBao signed
-(`src/token.rs`, through `romaine-auth home-token`). The target PC needs no remote
-installed.
+- `src/` owns the CLI, terminal UI (ix/tui), the world's pickers for discovery and the palette,
+  and the direct HTTP transport. Another PC's player is reached on its network port with a token
+  OpenBao signed (`src/token.c`, through `romaine-auth home-token`, a role of the world). The
+  target PC needs no remote installed.
+- ix/shows-control holds the protocol. Protocol 1 is checked before any action; independent
+  release SHAs do not have to match. Keep the protocol and behavior contract in
+  [docs/remote-control.md](docs/remote-control.md).
+- Scripts and agents read the commands' output, exit codes and stderr, and log-ship reads the log:
+  keep them as they are. Preserve the command, at-menu entry, palette, info panel, playback state,
+  visible failures, bounded requests and the bounded, secret-free app log
+  ([contract L1–L5](docs/remote-control.md)). The info panel's repo, link, version and build time
+  come only from CI's build stamp ([contract C7](docs/remote-control.md)).
+- Nothing outside the world is started: the pickers are the world's (ix/language), and
+  romaine-auth runs as the world's role. Every thread is joined before the run ends.
 
-`shows-control` is the desktop-owned protocol crate, pinned by an immutable Git
-revision in Cargo.toml and Cargo.lock. Protocol 1 is checked before any action;
-independent release SHAs do not have to match. Keep the protocol and behavior
-contract in [docs/remote-control.md](docs/remote-control.md).
+## Development
 
-Use at most four local Cargo jobs and keep debug builds warm in
-`D:\agents\build\shows-remote\cargo`. No optimized local builds on the gaming PC.
-`scripts/dev.ps1 test` runs portable client tests;
-`scripts/dev.ps1 run upstairspc status --json` tries the debug client against that PC's
-player. `--local` exercises it against a local player.
-
-CI validates Windows and Linux clients; main builds, stamps and signs the Windows
-release without compiling the desktop or fetching libmpv, drafts the numbered `v0.1.N` release with
-`shows-remote-windows-amd64.exe`, and pipeline-templates' home-sync workflow publishes it
-and starts home-sync on every PC. home-sync installs it under
-`C:\Program Files\at-home\shows-remote\<tag>` behind the `current` junction, after
-checking the at-terminal signature; the at menu's `system:shows-remote tool:shows-remote` runs it
-in one window in the `system` session. The
-retired per-user channel installer, NAS channel and its `%LOCALAPPDATA%` Defender rule
-stay retired: home-sync's `C:\Program Files\at-home` exclusion covers this app as it
-does every managed tool (HOMECFG-130). Never install a local build as a release.
-There is no runtime PowerShell wrapper. Preserve the command, at-menu entry, fzt
-palette, info panel, playback state, visible failures, bounded requests, child
-cleanup and the bounded, secret-free app log ([contract L1–L5](docs/remote-control.md)). The info panel's repo, link, version and build time come only from CI's
-build stamp ([contract C7](docs/remote-control.md)).
-
-Read [TESTING.md](TESTING.md) before verifying a change or updating the remote Nelson
-has open. Never point a test at one of his players: use the fake player and isolated
-server it describes. A behavior change is finished when his open window runs the new
-release.
+- Point `LOCALAPPDATA` (`XDG_CACHE_HOME` on Linux) at a temporary folder for any manual run: the
+  real log is sent to the NAS, and a test line must never reach it. The tests use
+  `shows_remote_log_use` and `shows_remote_inventory_use`.
+- Never point a test at one of Nelson's players.
+- Keep local builds to four cores. Before handing over changes, build and test with Ammon (`-j 4`,
+  README's Build and verify) under ASan and UBSan, and run clang-tidy with the C suite's checks and
+  c-checker, the house checker. The C suite runs all of them.
+- getenv only through platform; no escape sequences outside ix/tui.
+- Until the C world is born no release is published from here; home-sync keeps installing the last
+  Rust release. A behavior change reaches Nelson's open window as TESTING.md describes once releases
+  resume.

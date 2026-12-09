@@ -1,0 +1,22 @@
+# The components shows-remote builds with (pipeline-templates suites/c/uses.mjs, ORD-154): a world
+# component as <owner/repo>, an outside library by its name on the world's list. No versions.
+ix/base
+# The info panel's lines and --version.
+ix/buildinfo
+# The command line, as clap read it, and JSON read and written as serde_json did.
+ix/decl
+# The pickers and readiness, asked of the world (ATT-55).
+ix/language
+# The app log, in the estate's one line.
+ix/logline
+# shows-control's client holds its HTTP connection (shows_control.h includes netclient.h).
+ix/netclient
+# One full-screen remote at a time.
+ix/one-copy
+ix/platform
+# The player's protocol and its HTTP client.
+ix/shows-control
+# The full-screen remote: ratatui and crossterm's port.
+ix/tui
+# JSON values looked into: status, replies and the home inventory.
+yyjson
