@@ -600,7 +600,7 @@ struct ui_screen {
 };
 
 STATUS static enum status ui_screen_open(struct ui_screen *s, struct error *err) {
-    if (tui_init(&s->terminal, &s->backend, alloc_heap(), err) != status_ok) {
+    if (tui_init_native(&s->terminal, &s->backend, alloc_heap(), err) != status_ok) {
         return status_failed;
     }
     s->open = true;

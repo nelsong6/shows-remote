@@ -17,6 +17,7 @@
 #include <shows_control.h>
 #include <tui.h>
 #include <tui_event.h>
+#include <tui_native.h>
 #include <tui_term.h>
 #include <tui_widgets.h>
 #include <yyjson.h>
