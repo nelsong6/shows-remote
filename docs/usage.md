@@ -67,7 +67,9 @@ shows-remote upstairspc volume 50
 shows-remote upstairspc status --json
 ```
 
-An explicit target skips the picker. One-shot commands require a target or
+An explicit target skips the picker. `--restore` opens the remote as its save left it (the
+PC, the video view and the selected show), the picker when that PC can't be reached; entry
+uses it after a release or a crash. One-shot commands require a target or
 `--local`; there is no default computer. `--local` controls this PC;
 `--channel dev` selects the target's installed dev channel. Failures exit nonzero
 and print to stderr. The interactive remote names the target, shows its alerts

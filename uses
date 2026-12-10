@@ -14,6 +14,8 @@ ix/netclient
 # One full-screen remote at a time.
 ix/one-copy
 ix/platform
+# The remote's save, checkpointed for a release or a crash (saved.c).
+ix/save
 # The player's protocol and its HTTP client.
 ix/shows-control
 # The full-screen remote: ratatui and crossterm's port.

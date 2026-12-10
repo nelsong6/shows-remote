@@ -32,6 +32,7 @@ void shows_remote_model_connecting(struct shows_remote_model *m, uint64_t id) {
         .notice = SHOWS_REMOTE_BUF,
         .preview_error = SHOWS_REMOTE_BUF,
         .info = SHOWS_REMOTE_BUF,
+        .wanted_show = SHOWS_REMOTE_BUF,
         .pending_id = id,
         .pending_at = ui_now(),
         .has_pending = true,
@@ -54,6 +55,7 @@ void shows_remote_model_drop(struct shows_remote_model *m) {
     buf_drop(&m->notice);
     buf_drop(&m->preview_error);
     buf_drop(&m->info);
+    buf_drop(&m->wanted_show);
 }
 
 void shows_remote_model_disconnect(struct shows_remote_model *m, str message) {
@@ -115,7 +117,19 @@ void shows_remote_model_receive(struct shows_remote_model *m, const struct shows
             return;
         }
         if (ui_status(m) == nullptr) {
-            m->selected = (size_t)shows_remote_u64_or(shows_remote_get(shows_remote_json_root(&status), "round_pos"), 0);
+            yyjson_val *root = shows_remote_json_root(&status);
+            m->selected = (size_t)shows_remote_u64_or(shows_remote_get(root, "round_pos"), 0);
+            // A restore's show, where it is in the round now; gone from it, where the player is.
+            yyjson_val *round = shows_remote_get(root, "round");
+            for (size_t i = 0; i < shows_remote_len(round) && m->wanted_show.len > 0; i++) {
+                str id;
+                if (shows_remote_str(shows_remote_get(shows_remote_at(round, i), "show_id"), &id) &&
+                    str_eq(id, buf_str(&m->wanted_show))) {
+                    m->selected = i;
+                    break;
+                }
+            }
+            buf_clear(&m->wanted_show);
             ui_set(&m->notice, STR("Connected. Controls affect only the target PC."));
         }
         m->connected = true;
@@ -198,6 +212,15 @@ static void ui_request_preview(struct shows_remote_model *m, struct shows_remote
         }
         shows_control_command_drop(&preview);
     }
+}
+
+str shows_remote_model_selected_show(const struct shows_remote_model *m) {
+    if (ui_status(m) == nullptr) {
+        return buf_str(&m->wanted_show);
+    }
+    str id;
+    yyjson_val *entry = shows_remote_at(shows_remote_get(ui_status(m), "round"), m->selected);
+    return shows_remote_str(shows_remote_get(entry, "show_id"), &id) ? id : STR("");
 }
 
 bool shows_remote_model_ready(const struct shows_remote_model *m) {
@@ -624,7 +647,19 @@ struct ui_run_state {
     uint64_t started;
     uint64_t last_activity;
     bool local;
+    struct shows_remote_saving *saving; // nullptr: no save this run
 };
+
+// The remote's save after a turn: written only when it changed. Quit by the person, it is not
+// brought back.
+static void ui_save(const struct ui_run_state *r, bool open) {
+    struct shows_remote_now now = {.open = open,
+                                   .target = r->target,
+                                   .local = r->local,
+                                   .video = r->model.visualizer,
+                                   .show = shows_remote_model_selected_show(&r->model)};
+    shows_remote_saving_write(r->saving, &now);
+}
 
 static void ui_drop_connection(struct ui_run_state *r) {
     if (r->session != nullptr) {
@@ -873,10 +908,10 @@ STATUS static enum status ui_turn(struct ui_run_state *r, struct ui_screen *scre
     return status_ok;
 }
 
-enum status shows_remote_ui_run(struct shows_remote_session *session, str target, bool local, bool *again,
-                                struct error *err) {
+enum status shows_remote_ui_run(struct shows_remote_session *session, str target, bool local,
+                                const struct shows_remote_resume *resume, bool *again, struct error *err) {
     *again = false;
-    struct ui_run_state r = {.session = session, .target = target, .local = local};
+    struct ui_run_state r = {.session = session, .target = target, .local = local, .saving = resume->saving};
     struct shows_control_command watch = shows_remote_command(SHOWS_CONTROL_WATCH, 0, STR(""));
     uint64_t id;
     enum status st = shows_remote_session_send(session, &watch, &id, err);
@@ -885,7 +920,8 @@ enum status shows_remote_ui_run(struct shows_remote_session *session, str target
         ui_drop_connection(&r);
         return status_failed;
     }
-    ui_model_for(&r, id, false);
+    ui_model_for(&r, id, resume->video);
+    buf_put(&r.model.wanted_show, resume->show);
     r.started = ui_now();
     r.last_activity = ui_now();
     struct ui_screen screen = {0};
@@ -893,7 +929,12 @@ enum status shows_remote_ui_run(struct shows_remote_session *session, str target
     bool done = false;
     while (st == status_ok && !done) {
         st = ui_turn(&r, &screen, &done, again, err);
+        // A stopping spot: what the turn changed is saved (nothing is written when nothing did).
+        ui_save(&r, true);
     }
+    // Quit by the person: the save doesn't bring the remote back. Switching instances, it stays
+    // open in the picker (remote.c); a failure keeps it for a restart.
+    ui_save(&r, !(st == status_ok && done && !*again));
     ui_screen_close(&screen);
     ui_drop_connection(&r);
     shows_remote_model_drop(&r.model);

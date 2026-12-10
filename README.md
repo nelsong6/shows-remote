@@ -23,8 +23,33 @@ In C (ported from Rust in ORD-239), it is the world's `shows-remote` role
 | `src/discovery.c` | The instance picker: the home inventory, every PC probed at once |
 | `src/picker.c` | The world's pickers (ix/language's PickerOpen), drawn by fzt-automate over this pane |
 | `src/ui.c` | The full-screen remote on ix/tui, its palette and the info panel |
+| `src/saved.c` | The remote's save (ix/save, declared in `gen/save/`): restored by `--restore`, written after each change, asked by entry |
 | `src/ready.c` | Telling the world this copy is up, once its interface is on the terminal |
 | `src/info.c`, `src/log.c`, `src/json.c` | The info panel (ix/buildinfo), the app log (ix/logline), JSON values (yyjson) |
+
+## The save (ORD-701)
+
+The full-screen remote declares its save in the language (`gen/save/save.proto`, kb
+c-world-app-save-in-the-language), and ix/save keeps it as `shows-remote.save` in the world's saves
+folder: whether a remote was open, the PC it controls (`local` for this PC's Shows, empty in the
+instance picker), the ASCII video or the round, and the show selected in the round by its ID.
+Playback is the player's and is never in it. The connection to the player isn't kept: it is
+dialed again.
+
+The remote writes it after each turn that changed it (a key, a palette choice, a new round), and
+as it ends; never on a timer. Quitting (q, Esc, Ctrl+C, the palette's quit, or cancelling the
+picker) clears "open". A release, a crash or a failure keeps it, so entry, asking
+`shows_remote_saved_open` (include/shows_remote.h), starts it again with `shows-remote --restore`. A
+target on the command line wins over the saved one. The save is opened once this copy holds the
+one-copy lock.
+
+Nothing in it names this PC (house world §0.2), and a restore never fails on it:
+
+- a PC that can't be reached, or a target that isn't a computer's name, opens the instance picker;
+- a show gone from the round leaves the selection where the player is;
+- a save that can't be read is logged, and the remote opens as launched.
+
+The test kit's kept saves are in `test/<declaration hash>.save`.
 
 ## Build and verify
 

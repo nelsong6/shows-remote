@@ -22,10 +22,9 @@ void shows_remote_info_panel(const struct buildinfo_line *lines, size_t count, s
 
 // Built once when the panel opens: unchanging text never redraws over a selection.
 void shows_remote_info_text(struct buf *out) {
-    struct timespec now;
-    if (timespec_get(&now, TIME_UTC) == 0) {
-        now = (struct timespec){0};
-    }
+    // The wall clock, through ix/platform (kb c-world-platforms).
+    int64_t now_ns = platform_unix_ns();
+    struct timespec now = {.tv_sec = now_ns / 1000000000, .tv_nsec = (long)(now_ns % 1000000000)};
     struct buildinfo_lines lines;
     buildinfo_read(now, alloc_heap(), &lines);
     struct buf log = SHOWS_REMOTE_BUF;
