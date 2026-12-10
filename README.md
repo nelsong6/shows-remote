@@ -19,7 +19,7 @@ In C (ported from Rust in ORD-239), it is the world's `shows-remote` role
 | --- | --- |
 | `src/remote.c` | The command line (ix/decl), one-shot commands and their output, the interactive run |
 | `src/transport.c` | One connection to a player (ix/shows-control): a worker runs commands in order, a watcher follows the status stream; what the log records about replies |
-| `src/token.c` | The sign-in for another PC: `romaine-auth home-token`, run as the world's role, and its renewal |
+| `src/token.c` | The sign-in for another PC: an OpenBao home token for audience `shows` through ix/auth-client (what `romaine-auth home-token` asks), and its renewal |
 | `src/discovery.c` | The instance picker: the home inventory, every PC probed at once |
 | `src/picker.c` | The world's pickers (ix/language's PickerOpen), drawn by fzt-automate over this pane |
 | `src/ui.c` | The full-screen remote on ix/tui, its palette and the info panel |

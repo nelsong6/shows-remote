@@ -1,5 +1,7 @@
 # The components shows-remote builds with (pipeline-templates suites/c/uses.mjs, ORD-154): a world
 # component as <owner/repo>, an outside library by its name on the world's list. No versions.
+# The OpenBao token a player on another PC checks, asked as this machine (home token).
+ix/auth-client
 ix/base
 # The info panel's lines and --version.
 ix/buildinfo

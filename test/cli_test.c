@@ -362,15 +362,31 @@ TEST(a_log_that_cannot_be_written_leaves_the_session_and_its_pipes_alone) {
     buf_drop(&folder);
 }
 
-// This test program is no world's: romaine-auth, a role the world's ix.exe runs, can't start, and
-// nothing is sent to the other PC without its token.
+// The test's own sign-in, which fails as one on a machine that isn't enrolled does: the test never
+// signs in as the machine it runs on.
+static int sign_ins;
+STATUS static enum status sign_in_refused(void *ctx, struct buf *token, uint64_t *expires, struct error *err) {
+    (void)ctx;
+    (void)token;
+    (void)expires;
+    sign_ins++;
+    error_set(err, "could not sign in to OpenBao: this machine is not enrolled");
+    return status_failed;
+}
+
+// Nothing is sent to the other PC without its token.
 TEST(a_target_on_another_pc_needs_a_sign_in_before_anything_is_sent) {
+    shows_remote_sign_in_fn *was = shows_remote_sign_in;
+    shows_remote_sign_in = sign_in_refused;
+    sign_ins = 0;
     platform_env_set(platform_env_shows_remote_port, STR("1"));
     static const char *const args[] = {"127.0.0.1", "status"};
     struct ran r = remote("sign-in", args, CLI_COUNT(args));
     platform_env_remove(platform_env_shows_remote_port);
+    shows_remote_sign_in = was;
     EXPECT_NE(r.code, 0);
-    EXPECT(has(&r.errout, "romaine-auth"));
+    EXPECT(sign_ins > 0);
+    EXPECT(has(&r.errout, "could not sign in to OpenBao"));
     EXPECT(has(&r.log, "connect-failed target=127.0.0.1"));
     ran_drop(&r);
 }

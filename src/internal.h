@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <authclient.h>
 #include <base.h>
 #include <buildinfo.h>
 #include <decl.h>
@@ -169,8 +170,6 @@ void shows_remote_held_init(struct shows_remote_held *h);
 // Joins a renewal under way and gives everything back.
 void shows_remote_held_drop(struct shows_remote_held *h);
 void shows_remote_held_set(struct shows_remote_held *h, str token, uint64_t expires);
-// {"token": ..., "expires_at": ...} as romaine-auth saves it.
-STATUS enum status shows_remote_token_parsed(str saved, struct buf *token, uint64_t *expires, struct error *err);
 // The held token while it has time left, else a new one from sign_in, appended to out.
 STATUS enum status shows_remote_token_current(struct shows_remote_held *h, shows_remote_sign_in_fn *sign_in,
                                               void *ctx, struct buf *out, struct error *err);
@@ -179,8 +178,15 @@ STATUS enum status shows_remote_token_current(struct shows_remote_held *h, shows
 bool shows_remote_token_renewed_ahead(struct shows_remote_held *h, shows_remote_sign_in_fn *sign_in, void *ctx);
 // Waits for a renewal under way.
 void shows_remote_token_join(struct shows_remote_held *h);
-// romaine-auth home-token, run as the world's role.
+// A home token's answer (ix/auth-client's st, c and e) as the token and its expiry, or the failure
+// said for the remote.
+STATUS enum status shows_remote_token_signed(enum status st, const struct authclient_credentials *c,
+                                             const struct authclient_error *e, struct buf *token, uint64_t *expires,
+                                             struct error *err);
+// The OpenBao token for audience shows, as this machine (authclient_home_token).
 STATUS enum status shows_remote_token_requested(void *ctx, struct buf *token, uint64_t *expires, struct error *err);
+// The sign-in the process's token takes: shows_remote_token_requested, or a test's own.
+extern shows_remote_sign_in_fn *shows_remote_sign_in;
 // The process's one token, for every connection to another PC (shows-control's token source).
 STATUS enum status shows_remote_token_source(void *ctx, struct buf *token, struct error *err);
 // Called on each status frame, so an open remote always has a token ready.

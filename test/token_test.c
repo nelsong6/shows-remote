@@ -1,5 +1,5 @@
-// token.rs's tests: the saved token's shape, and when the held one is kept or renewed. The sign-ins
-// are the tests' own, so nothing starts romaine-auth.
+// token.rs's tests: a home token's answer taken, and when the held one is kept or renewed. The
+// sign-ins are the tests' own, so nothing signs in as this machine.
 #include "../src/internal.h"
 
 #include <ammon_test.h>
@@ -52,20 +52,34 @@ STATUS static enum status signed_nothing(void *ctx, struct buf *token, uint64_t 
     return status_failed;
 }
 
-TEST(a_saved_token_is_read_and_a_bad_one_is_refused) {
+TEST(a_home_token_is_taken_and_a_failure_or_an_empty_one_is_refused) {
     struct buf token = SHOWS_REMOTE_BUF;
     uint64_t expires = 0;
     struct error err;
-    CHECK_EQ(shows_remote_token_parsed(STR("{\"token\":\"signed\",\"expires_at\":99}"), &token, &expires, &err),
-             status_ok);
+    struct authclient_credentials c;
+    authclient_credentials_init(&c);
+    buf_put(&c.token, STR("signed"));
+    c.expires_at = 99;
+    struct authclient_error e = {0};
+    CHECK_EQ(shows_remote_token_signed(status_ok, &c, &e, &token, &expires, &err), status_ok);
     EXPECT_STR_EQ(buf_str(&token), STR("signed"));
     EXPECT_EQ(expires, 99U);
-    static const str bad[] = {STR(""), STR("{}"), STR("{\"token\":\"\",\"expires_at\":99}"),
-                              STR("{\"token\":\"signed\"}")};
-    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
-        buf_clear(&token);
-        EXPECT_EQ(shows_remote_token_parsed(bad[i], &token, &expires, &err), status_failed);
-    }
+
+    // auth-client's failure is said as the remote said romaine-auth's.
+    buf_clear(&token);
+    error_set(&e.text, "machine sign-in: this machine is not enrolled");
+    EXPECT_EQ(shows_remote_token_signed(status_failed, &c, &e, &token, &expires, &err), status_failed);
+    EXPECT_STR_EQ(error_text(&err), STR("could not sign in to OpenBao: machine sign-in: this machine is not enrolled"));
+    EXPECT_EQ(token.len, 0U);
+
+    // A token with no expiry, or none, isn't one.
+    c.expires_at = 0;
+    EXPECT_EQ(shows_remote_token_signed(status_ok, &c, &e, &token, &expires, &err), status_failed);
+    EXPECT_STR_EQ(error_text(&err), STR("OpenBao gave no token"));
+    c.expires_at = 99;
+    buf_clear(&c.token);
+    EXPECT_EQ(shows_remote_token_signed(status_ok, &c, &e, &token, &expires, &err), status_failed);
+    authclient_credentials_drop(&c);
     buf_drop(&token);
 }
 
