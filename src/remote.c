@@ -19,6 +19,7 @@ struct remote_values {
     double level;
     bool json;
     bool local;
+    bool restore;
 };
 
 enum remote_action : uint8_t {
@@ -84,6 +85,9 @@ static const struct decl_arg remote_args[] = {
      .flags = DECL_GLOBAL, .offset = offsetof(struct remote_values, json)},
     {.kind = decl_arg_switch, .long_name = "local", .help = "Control Shows on this PC",
      .offset = offsetof(struct remote_values, local)},
+    {.kind = decl_arg_switch, .long_name = "restore",
+     .help = "Open the remote as its save left it, after a release or a crash",
+     .offset = offsetof(struct remote_values, restore)},
 };
 
 // ---- where a run writes
@@ -204,7 +208,69 @@ static void remote_one_copy_folder(struct buf *out) {
 #endif
 }
 
+// The instance picker in the save: the remote is open, choosing.
+static void remote_save_choosing(struct shows_remote_saving *saving, bool open) {
+    shows_remote_saving_write(saving, &(struct shows_remote_now){.open = open, .target = STR("")});
+}
+
+STATUS static enum status remote_interactive_loop(const struct remote_values *v, struct shows_remote_saving *saving,
+                                             const struct shows_remote_now *restored, struct error *err) {
+    // A target on the command line stands; else a restore's, else the picker.
+    bool given = v->target.ptr != nullptr || v->local;
+    bool saved = !given && restored != nullptr && restored->target.len > 0;
+    struct shows_remote_target target = {.host = SHOWS_REMOTE_BUF,
+                                         .local = given ? v->local : saved && restored->local};
+    bool has_target = given || saved;
+    buf_put(&target.host, v->target.ptr != nullptr ? v->target : saved ? restored->target : STR("local"));
+    // The view and the show a restore brings back, on its first instance only.
+    struct shows_remote_resume resume = {.saving = saving};
+    if (restored != nullptr) {
+        resume.video = restored->video;
+        resume.show = restored->show;
+    }
+    for (;;) {
+        if (!has_target) {
+            buf_drop(&target.host);
+            remote_save_choosing(saving, true);
+            bool chosen;
+            if (shows_remote_choose(&target, &chosen, err) != status_ok) {
+                return status_failed;
+            }
+            if (!chosen) {
+                // The picker cancelled: quit by the person.
+                remote_save_choosing(saving, false);
+                return status_ok;
+            }
+        }
+        has_target = false;
+        struct shows_remote_session *session;
+        if (shows_remote_session_connect(buf_str(&target.host), target.local, &session, err) != status_ok) {
+            if (saved) {
+                // The PC the save names can't be reached now: the picker, never a failed restore.
+                SHOWS_REMOTE_WARN("restore-unreachable", SHOWS_REMOTE_F("target", buf_str(&target.host)),
+                                  SHOWS_REMOTE_F("error", error_text(err)));
+                saved = false;
+                resume.video = false;
+                resume.show = STR("");
+                continue;
+            }
+            buf_drop(&target.host);
+            return status_failed;
+        }
+        saved = false;
+        bool again;
+        enum status st = shows_remote_ui_run(session, buf_str(&target.host), target.local, &resume, &again, err);
+        resume.video = false;
+        resume.show = STR("");
+        if (st != status_ok || !again) {
+            buf_drop(&target.host);
+            return st;
+        }
+    }
+}
+
 STATUS static enum status remote_interactive_run(const struct remote_values *v, struct error *err) {
+    enum status st;
     // One remote at a time: the at menu brings its one window back, and a picker opened some
     // other way says so and exits before it touches the terminal. Commands (status --json, play,
     // ...) never take the lock: scripts and Claude sessions run them while the remote is open.
@@ -215,40 +281,27 @@ STATUS static enum status remote_interactive_run(const struct remote_values *v, 
     struct buf title = SHOWS_REMOTE_BUF;
     tui_cmd_set_title(&title, STR("Shows remote"));
     struct error e;
-    enum status st = tui_term_write(buf_str(&title), &e);
+    st = tui_term_write(buf_str(&title), &e);
     buf_drop(&title);
     if (st != status_ok) {
         error_set(err, "Could not set the Shows remote window title: %.*s", (int)error_text(&e).len,
                   error_text(&e).ptr);
         return status_failed;
     }
-    struct shows_remote_target target = {.host = SHOWS_REMOTE_BUF, .local = v->local};
-    bool has_target = v->target.ptr != nullptr || v->local;
-    buf_put(&target.host, v->target.ptr != nullptr ? v->target : STR("local"));
-    for (;;) {
-        if (!has_target) {
-            buf_drop(&target.host);
-            bool chosen;
-            if (shows_remote_choose(&target, &chosen, err) != status_ok) {
-                return status_failed;
-            }
-            if (!chosen) {
-                return status_ok;
-            }
-        }
-        has_target = false;
-        struct shows_remote_session *session;
-        if (shows_remote_session_connect(buf_str(&target.host), target.local, &session, err) != status_ok) {
-            buf_drop(&target.host);
-            return status_failed;
-        }
-        bool again;
-        st = shows_remote_ui_run(session, buf_str(&target.host), target.local, &again, err);
-        if (st != status_ok || !again) {
-            buf_drop(&target.host);
-            return st;
-        }
+    // The save, opened once this copy holds the lock, so a second copy never takes it: with
+    // --restore it brings back the remote as it was.
+    struct shows_remote_saving saving;
+    struct shows_remote_now restored;
+    bool has_restored = false;
+    struct error save_err;
+    bool saving_open = shows_remote_saving_open(STR(""), v->restore, &saving, &restored, &has_restored, &save_err) ==
+                       status_ok;
+    if (!saving_open) {
+        SHOWS_REMOTE_WARN("no-save-this-run", SHOWS_REMOTE_F("error", error_text(&save_err)));
     }
+    st = remote_interactive_loop(v, saving_open ? &saving : nullptr, has_restored ? &restored : nullptr, err);
+    shows_remote_saving_close(&saving);
+    return st;
 }
 
 // The command the action names, its show resolved through the target's status.

@@ -14,6 +14,7 @@
 #include <language.h>
 #include <logline.h>
 #include <platform.h>
+#include <save.h>
 #include <shows_control.h>
 #include <tui.h>
 #include <tui_event.h>
@@ -272,6 +273,7 @@ struct shows_remote_model {
     struct buf preview_error;
     struct buf info;
     struct shows_remote_json status; // no root: none yet
+    struct buf wanted_show;          // a restore's selected show, taken at the first status
     struct shows_control_preview preview;
     size_t selected;
     uint64_t pending_id, pending_at;
@@ -296,6 +298,8 @@ void shows_remote_model_receive(struct shows_remote_model *m, const struct shows
 void shows_remote_model_toggle_visualizer(struct shows_remote_model *m);
 bool shows_remote_model_may_request_preview(const struct shows_remote_model *m);
 bool shows_remote_model_ready(const struct shows_remote_model *m);
+// The ID of the show selected in the round; before the first status, the one a restore asked for.
+str shows_remote_model_selected_show(const struct shows_remote_model *m);
 size_t shows_remote_model_round_len(const struct shows_remote_model *m);
 // The command a key sends, or false.
 bool shows_remote_model_control(const struct shows_remote_model *m, struct tui_key_code key,
@@ -308,9 +312,65 @@ bool shows_remote_palette_command(const struct shows_remote_model *m, str action
 // Draws one frame on the terminal, then says so through drawn.
 STATUS enum status shows_remote_show(struct tui_terminal *t, const struct shows_remote_model *m, str target,
                                      void (*drawn)(void *ctx), void *ctx, struct error *err);
-// The remote on a session it takes; *again true to return to instance selection.
-STATUS enum status shows_remote_ui_run(struct shows_remote_session *session, str target, bool local, bool *again,
-                                       struct error *err);
+// What the remote comes back to after a release or a crash (saved.c), and where it saves.
+struct shows_remote_saving;
+struct shows_remote_resume {
+    struct shows_remote_saving *saving; // nullptr: none this run
+    bool video;                         // the ASCII video, not the round
+    str show;                           // the show to select at the first status; "" where the player is
+};
+// The remote on a session it takes; *again true to return to instance selection. It saves after
+// each turn that changed what the save holds, and as it ends.
+STATUS enum status shows_remote_ui_run(struct shows_remote_session *session, str target, bool local,
+                                       const struct shows_remote_resume *resume, bool *again, struct error *err);
+
+// ---- the save (saved.c, ORD-701, kb c-world-app-save-in-the-language)
+//
+// Declared in gen/save/ and kept by ix/save: written at a stopping spot after a change, and only when
+// it differs from the last, never on a timer; read by --restore after a release or a crash. Nothing
+// in it names this PC, and a restore never fails on it (house world §0.2).
+
+// Its name in the world's saves folder.
+#define SHOWS_REMOTE_SAVE_APP "shows-remote"
+
+// The generated save (out/gen/save/save/save.h).
+struct shows_remote_save;
+
+// The remote as its save holds it.
+struct shows_remote_now {
+    bool open;  // not quit by the person: a release or a crash brings it back
+    str target; // the PC controlled ("local" for this PC's); "" the instance picker
+    bool local;
+    bool video;
+    str show; // the show selected in the round; "" where the player is
+};
+
+// The remote's save, open while it runs.
+struct shows_remote_saving {
+    struct save_file file;
+    struct shows_remote_save *restored; // what --restore read, which a now points into; nullptr: none
+    struct buf last;                    // the bytes last written: a remote that hasn't changed writes nothing
+    bool written;
+    bool open;
+    bool failed; // said once in the log
+};
+
+// s from now, its strings borrowed. This PC's Shows is saved as local, never by its name.
+void shows_remote_save_fill(struct shows_remote_save *s, const struct shows_remote_now *now);
+// Takes into now what s holds, borrowing its strings: local is the target "local", and a target
+// that isn't a computer's name is the instance picker ("").
+void shows_remote_save_restore(const struct shows_remote_save *s, struct shows_remote_now *now);
+// Opens the save (in the saves folder, or at path when it isn't empty) and, with restore, takes it
+// into *now and sets *restored; a save that can't be read is logged and the remote opens as
+// launched. Fails only when the file can't be opened (another world holds it): the remote then
+// keeps none.
+STATUS enum status shows_remote_saving_open(str path, bool restore, struct shows_remote_saving *out,
+                                            struct shows_remote_now *now, bool *restored, struct error *err);
+// Writes now when it differs from the last written; a failure is logged once. nullptr or a save
+// never opened does nothing.
+void shows_remote_saving_write(struct shows_remote_saving *s, const struct shows_remote_now *now);
+// A clean end: flushed and closed. Closing one never opened does nothing.
+void shows_remote_saving_close(struct shows_remote_saving *s);
 
 // ---- the command line (remote.c)
 

@@ -24,6 +24,10 @@ on Linux, clang-tidy and c-checker: run those too before pushing, and check each
 | `test/log_test.c` | The standard logline line with its role, masking through logline's `redact`, the value cap, a log that can't be opened |
 | `test/discovery_test.c`, `test/picker_test.c` | Inventory parsing, picker rows that target text can't forge, the picker request and its answer |
 | `test/transport_test.c`, `test/token_test.c`, `test/ready_test.c` | Reply logging without bodies, token renewal, readiness told only once a line is shown |
+| `test/saved_test.c` | The remote's save (ORD-701): ix/save's kit (every field set by a sample, save → restore → save the same bytes, every kept save in `test/` restored); this PC saved as local, a target that isn't a computer's name, a show gone from the round; the checkpoint through a save file in the temporary folder (nothing yet, written, unchanged writes nothing, restored by `--restore`, quit clears "open", a second remote gets none) |
+
+A change to `gen/save/save.proto` changes the declaration's hash: the kit then fails, writing the
+new kept save to `out/saves/`. Copy it into `test/` and commit it beside the old ones, which stay.
 
 The tests log to files of their own (`shows_remote_log_use`) and never start a program: the
 sign-in test passes because a test program is no world's, so romaine-auth can't start. Add a
@@ -118,7 +122,10 @@ Documentation-only changes need no restart.
    pane respawn -k -t <pane> 'C:\Program Files\at-home\shows-remote\current\shows-remote.exe'
    ```
 
-   Ending the remote never touches the player, so the TV keeps playing.
+   Ending the remote never touches the player, so the TV keeps playing. (A release that
+   has the save (ORD-701) can be respawned with `--restore` as its own argument instead:
+   it comes back on the same PC and view with the same show selected, and step 5 isn't
+   needed.)
 5. Put him back: on the picker, `Down`, type the PC's name, confirm the highlighted row
    with `pane capture -e`, Enter; then `v` if the video view was on. Send no playback
    key: those change his TV.

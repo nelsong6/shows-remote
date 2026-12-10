@@ -1,0 +1,20 @@
+// shows-remote's save (ORD-701, kb c-world-app-save-in-the-language): what the full-screen remote
+// brought back after a release or a crash needs, checkpointed at a stopping spot after each
+// change. Playback is the player's, never here, and the connection to it is dialed again. Nothing
+// in it names this PC (house world §0.2): this PC's own Shows is `local`, and another PC is named
+// as the person chose it. A restore never fails on it: a target that can't be reached, or isn't a
+// computer's name, opens the instance picker, and a show gone from the round leaves the
+// selection where the player is.
+syntax = "proto3";
+
+package shows_remote;
+
+message Save {
+  // The remote was open and wasn't quit by the person (q, Esc, Ctrl+C, the palette's quit, or the
+  // picker cancelled). A release or a crash leaves it set, so entry starts the remote again.
+  bool open = 1;
+  string target = 2;  // the PC whose Shows it controls; empty: the instance picker (or local)
+  bool local = 3;     // this PC's own Shows
+  bool video = 4;     // the ASCII video shown in place of the round
+  string show = 5;    // the show selected in the round, by its ID; empty: where the player is
+}
