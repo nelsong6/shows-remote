@@ -351,11 +351,12 @@ STATUS static enum status discovery_once(struct shows_remote_target *out, enum d
 enum status shows_remote_choose(struct shows_remote_target *out, bool *chosen, struct error *err) {
     *chosen = false;
     // Fail before looking for instances when the pickers have no world to open in.
+    struct lang_world *app = lang_world_current();
     struct lang_mine mine;
-    if (shows_remote_picker_world(&mine, err) != status_ok) {
+    if (shows_remote_picker_world(app, &mine, err) != status_ok) {
         return status_failed;
     }
-    lang_mine_drop(&mine);
+    shows_remote_picker_world_done(app, &mine);
     for (;;) {
         enum discovery_pick pick = discovery_quit;
         if (discovery_once(out, &pick, err) != status_ok) {
