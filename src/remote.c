@@ -269,15 +269,38 @@ STATUS static enum status remote_interactive_loop(const struct remote_values *v,
     }
 }
 
+STATUS static enum status remote_interactive_held(const struct remote_values *v, struct error *err);
+
 STATUS static enum status remote_interactive_run(const struct remote_values *v, struct error *err) {
-    enum status st;
     // One remote at a time: the at menu brings its one window back, and a picker opened some
-    // other way says so and exits before it touches the terminal. Commands (status --json, play,
+    // other way fails saying so before it touches the terminal. Commands (status --json, play,
     // ...) never take the lock: scripts and Claude sessions run them while the remote is open.
+    // A refused copy never ends the process, which in the world is every app's (kb
+    // c-world-is-one-process), and the lock is let go when the remote closes, so the world's next
+    // run opens.
     struct buf folder = SHOWS_REMOTE_BUF;
     remote_one_copy_folder(&folder);
-    one_copy_claim_or_exit(STR("shows-remote"), (struct one_copy_place){.scope = STR(""), .folder = buf_str(&folder)});
+    struct one_copy_lock lock;
+    enum one_copy_why why = one_copy_os;
+    struct error e;
+    enum status got = one_copy_claim(STR(SHOWS_REMOTE_ROLE), (struct one_copy_place){.scope = STR(""), .folder = buf_str(&folder)},
+                                     &lock, &why, &e);
     buf_drop(&folder);
+    if (got != status_ok && why == one_copy_already_open) {
+        error_set(err, "another copy is already open");
+        return status_failed;
+    }
+    if (got != status_ok) {
+        // A lock that can't be checked never keeps him out of his app: logged, and the remote opens.
+        SHOWS_REMOTE_WARN("one-copy-unchecked", SHOWS_REMOTE_F("error", error_text(&e)));
+    }
+    enum status st = remote_interactive_held(v, err);
+    one_copy_drop(&lock);
+    return st;
+}
+
+STATUS static enum status remote_interactive_held(const struct remote_values *v, struct error *err) {
+    enum status st;
     struct buf title = SHOWS_REMOTE_BUF;
     tui_cmd_set_title(&title, STR("Shows remote"));
     struct error e;
