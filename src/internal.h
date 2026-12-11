@@ -218,8 +218,12 @@ void shows_remote_picker_request(str title, const struct shows_remote_choices *c
 STATUS enum status shows_remote_picker_picked(const struct lang_picker_answer *answer,
                                               const struct shows_remote_choices *c, struct buf *id, bool *picked,
                                               struct error *err);
-// The world the pickers open in, connected (lang_mine_drop).
-STATUS enum status shows_remote_picker_world(struct lang_mine *out, struct error *err);
+// The world the pickers open in, connected.
+// app is the app's own World in the world's process (lang_world_current on its run thread), which
+// is no world's caller (ORD-1004): out is then that World, borrowed, never closed; nullptr finds the
+// world by the process's facts. Let go of with shows_remote_picker_world_done.
+STATUS enum status shows_remote_picker_world(struct lang_world *app, struct lang_mine *out, struct error *err);
+void shows_remote_picker_world_done(struct lang_world *app, struct lang_mine *mine);
 STATUS enum status shows_remote_picker_select(str title, const struct shows_remote_choices *c, struct buf *id,
                                               bool *picked, struct error *err);
 

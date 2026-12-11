@@ -107,8 +107,12 @@ enum status shows_remote_picker_picked(const struct lang_picker_answer *answer, 
 
 // The world the pickers open in: the one this program's pane is in, found by asking the worlds,
 // never named here.
-enum status shows_remote_picker_world(struct lang_mine *out, struct error *err) {
+enum status shows_remote_picker_world(struct lang_world *app, struct lang_mine *out, struct error *err) {
     *out = (struct lang_mine){0};
+    if (app != nullptr) {
+        out->world = app;
+        return status_ok;
+    }
     struct platform_caller_facts f;
     platform_caller_facts(alloc_heap(), &f);
     struct lang_caller_facts facts = {
@@ -127,11 +131,18 @@ enum status shows_remote_picker_world(struct lang_mine *out, struct error *err) 
     return st;
 }
 
+void shows_remote_picker_world_done(struct lang_world *app, struct lang_mine *mine) {
+    if (app == nullptr || mine->world != app) {
+        lang_mine_drop(mine);
+    }
+}
+
 enum status shows_remote_picker_select(str title, const struct shows_remote_choices *c, struct buf *id, bool *picked,
                                        struct error *err) {
     *picked = false;
+    struct lang_world *app = lang_world_current();
     struct lang_mine mine;
-    if (shows_remote_picker_world(&mine, err) != status_ok) {
+    if (shows_remote_picker_world(app, &mine, err) != status_ok) {
         return status_failed;
     }
     struct lang_picker_open open;
@@ -140,7 +151,7 @@ enum status shows_remote_picker_select(str title, const struct shows_remote_choi
     struct lang_world_error werr;
     enum status st = lang_world_picker_open(mine.world, &open, &answer, &werr);
     lang_clear(alloc_heap(), &lang_picker_open_desc, &open);
-    lang_mine_drop(&mine);
+    shows_remote_picker_world_done(app, &mine);
     if (st != status_ok) {
         str why = error_text(&werr.text);
         error_set(err, "The picker failed: %.*s", (int)why.len, why.ptr);

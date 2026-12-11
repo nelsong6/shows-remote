@@ -10,11 +10,13 @@ static struct platform_thread *ready_thread;
 
 // A copy a person typed in a pane is no start of the world's, which the world says; that is
 // logged, never shown.
+// arg is the app's own World in the world's process, read on its run thread; the thread is joined
+// before the run returns, so the World outlives it.
 static void ready_tell(void *arg) {
-    (void)arg;
+    struct lang_world *app = arg;
     struct lang_mine mine;
     struct error err;
-    if (shows_remote_picker_world(&mine, &err) != status_ok) {
+    if (shows_remote_picker_world(app, &mine, &err) != status_ok) {
         SHOWS_REMOTE_INFO("ready-untold", SHOWS_REMOTE_F("why", error_text(&err)));
         return;
     }
@@ -22,7 +24,7 @@ static void ready_tell(void *arg) {
     if (lang_world_role_ready(mine.world, &(struct lang_role_ready){0}, &werr) != status_ok) {
         SHOWS_REMOTE_INFO("ready-untold", SHOWS_REMOTE_F("why", error_text(&werr.text)));
     }
-    lang_mine_drop(&mine);
+    shows_remote_picker_world_done(app, &mine);
 }
 
 void shows_remote_ready_drawn(void *ctx) {
@@ -31,7 +33,7 @@ void shows_remote_ready_drawn(void *ctx) {
         return;
     }
     struct error err;
-    if (platform_thread_start(ready_tell, nullptr, 0, "shows-ready", &ready_thread, &err) != status_ok) {
+    if (platform_thread_start(ready_tell, lang_world_current(), 0, "shows-ready", &ready_thread, &err) != status_ok) {
         ready_thread = nullptr;
         SHOWS_REMOTE_INFO("ready-untold", SHOWS_REMOTE_F("why", error_text(&err)));
     }
