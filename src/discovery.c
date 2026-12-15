@@ -1,27 +1,10 @@
-// The instance picker: every PC in the home inventory is asked for its status at once, and the
-// ones running Shows are offered first. The inventory is the home's machine state; the world will
-// hand it in after birth (ORD-166). Until then it is read from its one place, the home profile's
-// checkout under %LOCALAPPDATA% that converge keeps from source, or from the file a test names
-// (shows_remote_inventory_use; the Rust read SHOWS_REMOTE_INVENTORY, dropped by ruling 21). This PC
-// is found by its host name (the Rust read COMPUTERNAME).
+// The instance picker: every PC of the house's (ix/house's house_pcs.h) is asked for its status at
+// once, and the ones running Shows are offered first. This PC is found by its host name (the Rust
+// read COMPUTERNAME). The house's PCs were read from the home profile's state.json until
+// config-into-ix step 2.
 #include "internal.h"
 
-#define SHOWS_REMOTE_INVENTORY_PATH "shell-config-profile-home\\machine\\state.json"
-
-enum : size_t { DISCOVERY_MAX_MACHINES = 64, DISCOVERY_MAX_INVENTORY = 1024 * 1024 };
-
-static struct buf discovery_inventory;
-static bool discovery_named;
-
-void shows_remote_inventory_use(str path) {
-    buf_drop(&discovery_inventory);
-    discovery_inventory = (struct buf){0};
-    discovery_named = path.len > 0;
-    if (discovery_named) {
-        discovery_inventory = SHOWS_REMOTE_BUF;
-        buf_put(&discovery_inventory, path);
-    }
-}
+#include <house_pcs.h>
 
 void shows_remote_targets_drop(struct shows_remote_targets *t) {
     for (size_t i = 0; i < t->len; i++) {
@@ -70,76 +53,11 @@ static bool discovery_eq_ignore_ascii_case(str a, str b) {
     return true;
 }
 
-enum status shows_remote_targets_from(yyjson_val *inventory, str computer, struct shows_remote_targets *out,
-                                      struct error *err) {
+void shows_remote_targets_from(str computer, struct shows_remote_targets *out) {
     *out = (struct shows_remote_targets){0};
-    yyjson_val *machines = shows_remote_get(inventory, "machines");
-    if (machines == nullptr || !yyjson_is_obj(machines)) {
-        error_set(err, "Home inventory has no machines");
-        return status_failed;
+    for (size_t i = 0; i < HOUSE_PC_COUNT; i++) {
+        targets_push(out, str_from(house_pcs[i].name), discovery_eq_ignore_ascii_case(str_from(house_pcs[i].computer), computer));
     }
-    if (yyjson_obj_size(machines) > DISCOVERY_MAX_MACHINES) {
-        error_set(err, "Home inventory exceeds 64 machines");
-        return status_failed;
-    }
-    yyjson_obj_iter it = yyjson_obj_iter_with(machines);
-    yyjson_val *key;
-    while ((key = yyjson_obj_iter_next(&it)) != nullptr) {
-        str host = {yyjson_get_str(key), yyjson_get_len(key)};
-        if (!shows_remote_valid_host(host)) {
-            error_set(err, "Invalid computer name in home inventory: %.*s", (int)host.len, host.ptr);
-            shows_remote_targets_drop(out);
-            return status_failed;
-        }
-        str name;
-        bool local = shows_remote_str(shows_remote_get(yyjson_obj_iter_get_val(key), "computer"), &name) &&
-                     discovery_eq_ignore_ascii_case(name, computer);
-        targets_push(out, host, local);
-    }
-    return status_ok;
-}
-
-STATUS static enum status discovery_inventory_read(struct shows_remote_targets *out, struct error *err) {
-    struct buf local = SHOWS_REMOTE_BUF;
-    struct buf home = SHOWS_REMOTE_BUF;
-    if (!discovery_named && platform_env(platform_env_localappdata, &local) && local.len > 0) {
-        platform_path_join(&home, buf_str(&local), STR(SHOWS_REMOTE_INVENTORY_PATH));
-    }
-    buf_drop(&local);
-    str path = discovery_named ? buf_str(&discovery_inventory) : buf_str(&home);
-    struct buf data = SHOWS_REMOTE_BUF;
-    struct error e;
-    if (path.len == 0) {
-        error_set(err, "Cannot read home computer inventory: LOCALAPPDATA isn't set");
-        buf_drop(&home);
-        return status_failed;
-    }
-    if (platform_file_read(path, &data, &e) != status_ok) {
-        error_set(err, "Cannot read home computer inventory %.*s: %.*s", (int)path.len, path.ptr,
-                  (int)error_text(&e).len, error_text(&e).ptr);
-        buf_drop(&data);
-        buf_drop(&home);
-        return status_failed;
-    }
-    buf_drop(&home);
-    if (data.len > DISCOVERY_MAX_INVENTORY) {
-        error_set(err, "Home inventory exceeds 1 MiB");
-        buf_drop(&data);
-        return status_failed;
-    }
-    struct shows_remote_json j;
-    enum status st = shows_remote_json_parse(buf_str(&data), &j, &e);
-    buf_drop(&data);
-    if (st != status_ok) {
-        error_set(err, "Invalid home computer inventory: %.*s", (int)error_text(&e).len, error_text(&e).ptr);
-        return status_failed;
-    }
-    struct buf computer = SHOWS_REMOTE_BUF;
-    platform_hostname(&computer);
-    st = shows_remote_targets_from(shows_remote_json_root(&j), buf_str(&computer), out, err);
-    buf_drop(&computer);
-    shows_remote_json_drop(&j);
-    return st;
 }
 
 static bool discovery_contains(str s, const char *needle) {
@@ -176,7 +94,7 @@ str shows_remote_unavailable(str error) {
 // ---- asking every PC at once
 
 struct probe {
-    struct shows_remote_target target; // borrowed from the inventory's targets
+    struct shows_remote_target target; // borrowed from the house's targets
     struct buf result;                 // the status (JSON), or the error
     struct platform_thread *thread;
     bool ok;
@@ -298,9 +216,10 @@ STATUS static enum status discovery_once(struct shows_remote_target *out, enum d
         return status_failed;
     }
     struct shows_remote_targets targets;
-    if (discovery_inventory_read(&targets, err) != status_ok) {
-        return status_failed;
-    }
+    struct buf computer = SHOWS_REMOTE_BUF;
+    platform_hostname(&computer);
+    shows_remote_targets_from(buf_str(&computer), &targets);
+    buf_drop(&computer);
     struct probe *probes = probes_run(&targets);
     struct shows_remote_choices choices = {0};
     struct buf id = SHOWS_REMOTE_BUF, description = SHOWS_REMOTE_BUF;

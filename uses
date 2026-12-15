@@ -24,3 +24,5 @@ ix/shows-control
 ix/tui
 # JSON values looked into: status, replies and the home inventory.
 yyjson
+# The house's PCs (house_pcs.h): the PCs the picker asks.
+ix/house

@@ -260,9 +260,8 @@ struct shows_remote_targets {
 };
 
 void shows_remote_targets_drop(struct shows_remote_targets *t);
-// The PCs in the home inventory (JSON), each marked local when it is computer.
-STATUS enum status shows_remote_targets_from(yyjson_val *inventory, str computer, struct shows_remote_targets *out,
-                                             struct error *err);
+// The house's PCs (house_pcs.h), by name, each marked local when its Windows name is computer.
+void shows_remote_targets_from(str computer, struct shows_remote_targets *out);
 // Why a PC can't be controlled, in a person's words.
 str shows_remote_unavailable(str error);
 // The instance picker: *chosen false when he quit; the target in out (its host the caller's).
