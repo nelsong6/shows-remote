@@ -91,8 +91,8 @@ The instance picker and command palette open as popups of the world over the rem
 pane, drawn by the fzt-automate the world keeps running (`picker open`,
 FZTA-25), so no program starts for them. Outside the world they say so and fail.
 
-Discovery reads `\\NelsonNAS\files\shell-config-profile-home\machine\state.json`
-(the world will hand the inventory in once it can, ORD-166; the Rust's
+Discovery reads `%LOCALAPPDATA%\shell-config-profile-home\machine\state.json`, the home
+profile's checkout that converge keeps from source (the world will hand the inventory in once it can, ORD-166; the Rust's
 `SHOWS_REMOTE_INVENTORY` override was dropped, and the tests name their own file in
 code). This PC is the inventory's machine whose `computer` is this PC's host name. Names come from
 that inventory, never a hardcoded list. This PC connects over loopback; other

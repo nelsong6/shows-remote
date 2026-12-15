@@ -1,11 +1,12 @@
 // The instance picker: every PC in the home inventory is asked for its status at once, and the
 // ones running Shows are offered first. The inventory is the home's machine state; the world will
-// hand it in after birth (ORD-166). Until then it is read from its one place, or from the file a
-// test names (shows_remote_inventory_use; the Rust read SHOWS_REMOTE_INVENTORY, dropped by ruling
-// 21). This PC is found by its host name (the Rust read COMPUTERNAME).
+// hand it in after birth (ORD-166). Until then it is read from its one place, the home profile's
+// checkout under %LOCALAPPDATA% that converge keeps from source, or from the file a test names
+// (shows_remote_inventory_use; the Rust read SHOWS_REMOTE_INVENTORY, dropped by ruling 21). This PC
+// is found by its host name (the Rust read COMPUTERNAME).
 #include "internal.h"
 
-#define SHOWS_REMOTE_INVENTORY_PATH "\\\\NelsonNAS\\files\\shell-config-profile-home\\machine\\state.json"
+#define SHOWS_REMOTE_INVENTORY_PATH "shell-config-profile-home\\machine\\state.json"
 
 enum : size_t { DISCOVERY_MAX_MACHINES = 64, DISCOVERY_MAX_INVENTORY = 1024 * 1024 };
 
@@ -99,15 +100,28 @@ enum status shows_remote_targets_from(yyjson_val *inventory, str computer, struc
 }
 
 STATUS static enum status discovery_inventory_read(struct shows_remote_targets *out, struct error *err) {
-    str path = discovery_named ? buf_str(&discovery_inventory) : STR(SHOWS_REMOTE_INVENTORY_PATH);
+    struct buf local = SHOWS_REMOTE_BUF;
+    struct buf home = SHOWS_REMOTE_BUF;
+    if (!discovery_named && platform_env(platform_env_localappdata, &local) && local.len > 0) {
+        platform_path_join(&home, buf_str(&local), STR(SHOWS_REMOTE_INVENTORY_PATH));
+    }
+    buf_drop(&local);
+    str path = discovery_named ? buf_str(&discovery_inventory) : buf_str(&home);
     struct buf data = SHOWS_REMOTE_BUF;
     struct error e;
+    if (path.len == 0) {
+        error_set(err, "Cannot read home computer inventory: LOCALAPPDATA isn't set");
+        buf_drop(&home);
+        return status_failed;
+    }
     if (platform_file_read(path, &data, &e) != status_ok) {
         error_set(err, "Cannot read home computer inventory %.*s: %.*s", (int)path.len, path.ptr,
                   (int)error_text(&e).len, error_text(&e).ptr);
         buf_drop(&data);
+        buf_drop(&home);
         return status_failed;
     }
+    buf_drop(&home);
     if (data.len > DISCOVERY_MAX_INVENTORY) {
         error_set(err, "Home inventory exceeds 1 MiB");
         buf_drop(&data);
