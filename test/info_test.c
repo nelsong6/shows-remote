@@ -2,7 +2,7 @@
 // own values (the stamp, Pacific time, the age, the checkout) are buildinfo's, tested there.
 #include "../src/internal.h"
 
-#include <ammon_test.h>
+#include <test_harness.h>
 
 // The value after label on its line, or an empty str.
 static str line(str text, str label) {

@@ -4,7 +4,7 @@
 // real log.
 #include "../src/internal.h"
 
-#include <ammon_test.h>
+#include <test_harness.h>
 #include <one_copy.h>
 #include <string.h>
 

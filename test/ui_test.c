@@ -1,7 +1,7 @@
 // ui.rs's tests: the model's state, the palette, and what the remote draws, on tui's test backend.
 #include "../src/internal.h"
 
-#include <ammon_test.h>
+#include <test_harness.h>
 
 static void status_is(struct shows_remote_model *m, const char *json) {
     shows_remote_json_drop(&m->status);

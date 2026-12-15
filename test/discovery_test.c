@@ -1,7 +1,7 @@
 // discovery.rs's test: the house's PCs (house_pcs.h), this one marked.
 #include "../src/internal.h"
 
-#include <ammon_test.h>
+#include <test_harness.h>
 
 static bool has_target(const struct shows_remote_targets *t, str host, bool local) {
     for (size_t i = 0; i < t->len; i++) {

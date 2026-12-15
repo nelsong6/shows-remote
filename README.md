@@ -53,10 +53,10 @@ The test kit's kept saves are in `test/<declaration hash>.save`.
 
 ## Build and verify
 
-Ammon builds it and its tests (`-j 4` at most on the gaming PC), under ASan and UBSan:
+anvil/builder builds it and its tests, under ASan and UBSan. In an ix/ix checkout (its ix.md, §8.1):
 
 ```powershell
-ammon . -j 4 --sanitize address
+bootstrap test ix/shows-remote=<this checkout>
 .\out\debug\bin\ix.shows-remote.exe upstairspc status --json
 ```
 

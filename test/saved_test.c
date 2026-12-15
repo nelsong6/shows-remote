@@ -5,7 +5,7 @@
 // opened in a unit test.
 #include "../src/internal.h"
 
-#include <ammon_test.h>
+#include <test_harness.h>
 #include <stdio.h>
 
 #include <save/kit.h>

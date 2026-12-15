@@ -1,7 +1,7 @@
 // transport.rs's tests: what a session logs about its replies.
 #include "../src/internal.h"
 
-#include <ammon_test.h>
+#include <test_harness.h>
 
 // A JSON value's summary or playback line, for comparing.
 static void summary_of(const char *json, bool playback, struct buf *out) {

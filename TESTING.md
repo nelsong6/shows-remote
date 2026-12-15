@@ -1,6 +1,6 @@
 # Local testing and updating the running app
 
-The app is C, built by Ammon into one native executable. ix/tui draws the controller; the
+The app is C, built by anvil/builder into one native executable. ix/tui draws the controller; the
 instance picker and the `/` command palette are the world's pickers, drawn by fzt-automate over
 the remote's pane. PowerShell below is development tooling only.
 
@@ -9,12 +9,13 @@ the remote's pane. PowerShell below is development tooling only.
 From the feature worktree, at most four jobs (this is a gaming PC):
 
 ```powershell
-ammon . -j 4 --sanitize address
+bootstrap test ix/shows-remote=<this checkout>   # in an ix/ix checkout (ix.md §8.1)
 ```
 
-Ammon builds the program and each `test/*.c` and runs them under ASan and UBSan; a test's result
-is in `out\test-address\logs\<test>.log`. The C suite also runs LeakSanitizer and ThreadSanitizer
-on Linux, clang-tidy and c-checker: run those too before pushing, and check each exit code.
+The builder builds the program and each `test/*.c` and runs them under ASan and UBSan; a test's
+result is in `out\test-address\logs\<test>.log`. The C suite also runs LeakSanitizer and
+ThreadSanitizer on Linux, clang-tidy and c-checker: run those too before pushing, and check each
+exit code.
 
 | Tests | Behavior covered |
 | --- | --- |

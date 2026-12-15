@@ -2,7 +2,7 @@
 // secrets, capped, and a log it can't write is said. Every line goes to a file of the test's own.
 #include "../src/internal.h"
 
-#include <ammon_test.h>
+#include <test_harness.h>
 
 #include "platform/file.h"
 

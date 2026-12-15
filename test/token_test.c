@@ -2,7 +2,7 @@
 // sign-ins are the tests' own, so nothing signs in as this machine.
 #include "../src/internal.h"
 
-#include <ammon_test.h>
+#include <test_harness.h>
 
 #include "platform/thread.h"
 

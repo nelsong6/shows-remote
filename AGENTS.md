@@ -27,8 +27,8 @@ open.
   real log is sent to the NAS, and a test line must never reach it. The tests use
   `shows_remote_log_use` and `shows_remote_inventory_use`.
 - Never point a test at one of Nelson's players.
-- Keep local builds to four cores. Before handing over changes, build and test with Ammon (`-j 4`,
-  README's Build and verify) under ASan and UBSan, and run clang-tidy with the C suite's checks and
+- Keep local builds to four cores. Before handing over changes, build and test (README's Build
+  and verify) under ASan and UBSan, and run clang-tidy with the C suite's checks and
   c-checker, the house checker. The C suite runs all of them.
 - getenv only through platform; no escape sequences outside ix/tui.
 - Until the C world is born no release is published from here; home-sync keeps installing the last

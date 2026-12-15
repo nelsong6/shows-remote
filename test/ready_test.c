@@ -2,7 +2,7 @@
 // counts what reached it; the writer has no buffer to flush, so a write is on the terminal.
 #include "../src/internal.h"
 
-#include <ammon_test.h>
+#include <test_harness.h>
 
 struct screen {
     size_t shown;
