@@ -454,6 +454,8 @@ int shows_remote_run_with(const str *args, size_t count, const struct shows_remo
 }
 
 int shows_remote_run(const str *args, size_t count) {
-    struct shows_remote_io io = {.terminal = platform_tty_is_terminal() && platform_tty_stdout_is_terminal()};
+    // A native pane's input is no terminal, as its keys come as messages; its output is one.
+    bool keys = platform_tty_is_terminal() || lang_world_current() != nullptr;
+    struct shows_remote_io io = {.terminal = keys && platform_tty_stdout_is_terminal()};
     return shows_remote_run_with(args, count, &io);
 }
