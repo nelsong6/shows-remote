@@ -301,24 +301,15 @@ STATUS static enum status remote_interactive_run(const struct remote_values *v, 
 
 STATUS static enum status remote_interactive_held(const struct remote_values *v, struct error *err) {
     enum status st;
-    struct buf title = SHOWS_REMOTE_BUF;
-    tui_cmd_set_title(&title, STR("Shows remote"));
-    struct error e;
-    st = tui_term_write(buf_str(&title), &e);
-    buf_drop(&title);
-    if (st != status_ok) {
-        error_set(err, "Could not set the Shows remote window title: %.*s", (int)error_text(&e).len,
-                  error_text(&e).ptr);
-        return status_failed;
-    }
     // The save, opened once this copy holds the lock, so a second copy never takes it: with
-    // --restore it brings back the remote as it was.
+    // --restore, or when he never quit the last one (a release, a crash), it brings back the remote as it was.
     struct shows_remote_saving saving;
     struct shows_remote_now restored;
     bool has_restored = false;
     struct error save_err;
-    bool saving_open = shows_remote_saving_open(STR(""), v->restore, &saving, &restored, &has_restored, &save_err) ==
+    bool saving_open = shows_remote_saving_open(STR(""), true, &saving, &restored, &has_restored, &save_err) ==
                        status_ok;
+    has_restored = has_restored && (v->restore || restored.open);
     if (!saving_open) {
         SHOWS_REMOTE_WARN("no-save-this-run", SHOWS_REMOTE_F("error", error_text(&save_err)));
     }
@@ -454,8 +445,12 @@ int shows_remote_run_with(const str *args, size_t count, const struct shows_remo
 }
 
 int shows_remote_run(const str *args, size_t count) {
-    // A native pane's input is no terminal, as its keys come as messages; its output is one.
-    bool keys = platform_tty_is_terminal() || lang_world_current() != nullptr;
-    struct shows_remote_io io = {.terminal = keys && platform_tty_stdout_is_terminal()};
+    // The remote draws in its pane and is given its keys there, whatever this process's own streams are: after a move
+    // they are no terminal. Only an output its starter handed it (a file, a pipe) says otherwise.
+    struct lang_world *world = lang_world_current();
+    const struct lang_app_caller *caller = world != nullptr ? lang_world_app_caller(world) : nullptr;
+    bool pane = caller != nullptr && caller->has_pane;
+    bool out = platform_tty_stdout_is_terminal() || (pane && platform_stdio_handed(platform_std_out) == nullptr);
+    struct shows_remote_io io = {.terminal = out && (pane || platform_tty_is_terminal())};
     return shows_remote_run_with(args, count, &io);
 }

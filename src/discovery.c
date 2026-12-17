@@ -202,17 +202,12 @@ static void probe_description(const struct probe *p, struct buf *out) {
 }
 
 // What came of one search: the choice picked (an index into probes, refresh or quit).
-enum discovery_pick : uint8_t { discovery_quit, discovery_refresh, discovery_chosen };
+enum discovery_pick : uint8_t { discovery_quit, discovery_refresh, discovery_chosen, discovery_withdrawn };
 
 STATUS static enum status discovery_once(struct shows_remote_target *out, enum discovery_pick *pick,
                                          struct error *err) {
-    struct shows_remote_writer stdout_writer = shows_remote_stdout();
-    // The first line the remote shows: the world is told this copy is up once it is on the
-    // terminal (ready.c).
-    struct error e;
-    if (shows_remote_ready_say(&stdout_writer, STR("Looking for running Shows instances…"), shows_remote_ready_drawn,
-                               nullptr, &e) != status_ok) {
-        error_set(err, "Could not write to the terminal: %.*s", (int)error_text(&e).len, error_text(&e).ptr);
+    // The first line the remote shows, with which this copy is up (ready.c).
+    if (shows_remote_say(STR("Looking for running Shows instances…"), err) != status_ok) {
         return status_failed;
     }
     struct shows_remote_targets targets;
@@ -246,13 +241,17 @@ STATUS static enum status discovery_once(struct shows_remote_target *out, enum d
                     : STR("No running Shows instances — open Shows, then refresh");
     enum status st = status_ok;
     for (;;) {
-        bool picked;
+        enum shows_remote_picked picked;
         buf_clear(&id);
         if (shows_remote_picker_select(title, &choices, &id, &picked, err) != status_ok) {
             st = status_failed;
             break;
         }
-        if (!picked || str_eq(buf_str(&id), STR("quit"))) {
+        if (picked == shows_remote_picked_withdrawn) {
+            *pick = discovery_withdrawn;
+            break;
+        }
+        if (picked == shows_remote_picked_none || str_eq(buf_str(&id), STR("quit"))) {
             *pick = discovery_quit;
             break;
         }
@@ -295,7 +294,11 @@ enum status shows_remote_choose(struct shows_remote_target *out, bool *chosen, s
         if (discovery_once(out, &pick, err) != status_ok) {
             return status_failed;
         }
-        if (pick != discovery_refresh) {
+        bool again = pick == discovery_refresh;
+        if (pick == discovery_withdrawn && shows_remote_rest(&again, err) != status_ok) {
+            return status_failed;
+        }
+        if (!again) {
             *chosen = pick == discovery_chosen;
             return status_ok;
         }

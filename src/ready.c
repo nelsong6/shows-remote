@@ -45,26 +45,3 @@ void shows_remote_ready_finish(void) {
         ready_thread = nullptr;
     }
 }
-
-enum status shows_remote_ready_say(const struct shows_remote_writer *out, str line, void (*drawn)(void *ctx),
-                                   void *ctx, struct error *err) {
-    struct buf text = SHOWS_REMOTE_BUF;
-    buf_put(&text, line);
-    buf_put_byte(&text, '\n');
-    enum status st = out->write(out->ctx, buf_str(&text), err);
-    buf_drop(&text);
-    if (st != status_ok) {
-        return status_failed;
-    }
-    drawn(ctx);
-    return status_ok;
-}
-
-STATUS static enum status ready_stdout_write(void *ctx, str bytes, struct error *err) {
-    (void)ctx;
-    return platform_stdout_write(bytes, err);
-}
-
-struct shows_remote_writer shows_remote_stdout(void) {
-    return (struct shows_remote_writer){.write = ready_stdout_write};
-}

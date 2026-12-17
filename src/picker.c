@@ -90,8 +90,8 @@ void shows_remote_picker_request(str title, const struct shows_remote_choices *c
 }
 
 enum status shows_remote_picker_picked(const struct lang_picker_answer *answer, const struct shows_remote_choices *c,
-                                       struct buf *id, bool *picked, struct error *err) {
-    *picked = false;
+                                       struct buf *id, enum shows_remote_picked *picked, struct error *err) {
+    *picked = answer->withdrawn ? shows_remote_picked_withdrawn : shows_remote_picked_none;
     const uint32_t *row = lang_picker_answer_get_row(answer);
     if (row == nullptr) {
         return status_ok;
@@ -101,7 +101,7 @@ enum status shows_remote_picker_picked(const struct lang_picker_answer *answer, 
         return status_failed;
     }
     buf_put(id, buf_str(&c->items[*row].id));
-    *picked = true;
+    *picked = shows_remote_picked_one;
     return status_ok;
 }
 
@@ -137,9 +137,9 @@ void shows_remote_picker_world_done(struct lang_world *app, struct lang_mine *mi
     }
 }
 
-enum status shows_remote_picker_select(str title, const struct shows_remote_choices *c, struct buf *id, bool *picked,
-                                       struct error *err) {
-    *picked = false;
+enum status shows_remote_picker_select(str title, const struct shows_remote_choices *c, struct buf *id,
+                                       enum shows_remote_picked *picked, struct error *err) {
+    *picked = shows_remote_picked_none;
     struct lang_world *app = lang_world_current();
     struct lang_mine mine;
     if (shows_remote_picker_world(app, &mine, err) != status_ok) {

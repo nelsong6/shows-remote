@@ -214,10 +214,13 @@ void shows_remote_choices_drop(struct shows_remote_choices *c);
 void shows_remote_picker_field(str value, struct buf *out);
 // The picker the world shows over the caller's pane, its parts the heap's (lang_clear).
 void shows_remote_picker_request(str title, const struct shows_remote_choices *c, struct lang_picker_open *out);
-// The choice picked, its id in id; *picked false when the picker was cancelled.
+// How a picker ended: with a choice, with none, or closed by ix itself, which moves to a new build.
+enum shows_remote_picked : uint8_t { shows_remote_picked_none, shows_remote_picked_one, shows_remote_picked_withdrawn };
+
+// What was picked; a choice's id is in id.
 STATUS enum status shows_remote_picker_picked(const struct lang_picker_answer *answer,
-                                              const struct shows_remote_choices *c, struct buf *id, bool *picked,
-                                              struct error *err);
+                                              const struct shows_remote_choices *c, struct buf *id,
+                                              enum shows_remote_picked *picked, struct error *err);
 // The world the pickers open in, connected.
 // app is the app's own World in the world's process (lang_world_current on its run thread), which
 // is no world's caller (ORD-1004): out is then that World, borrowed, never closed; nullptr finds the
@@ -225,26 +228,15 @@ STATUS enum status shows_remote_picker_picked(const struct lang_picker_answer *a
 STATUS enum status shows_remote_picker_world(struct lang_world *app, struct lang_mine *out, struct error *err);
 void shows_remote_picker_world_done(struct lang_world *app, struct lang_mine *mine);
 STATUS enum status shows_remote_picker_select(str title, const struct shows_remote_choices *c, struct buf *id,
-                                              bool *picked, struct error *err);
+                                              enum shows_remote_picked *picked, struct error *err);
 
 // ---- readiness (ready.c)
-
-// Where a line goes: stdout, or a test's screen.
-struct shows_remote_writer {
-    enum status (*write)(void *ctx, str bytes, struct error *err);
-    void *ctx;
-};
 
 // The remote's interface is on the terminal: the world is told, once per process, on a thread of
 // its own.
 void shows_remote_ready_drawn(void *ctx);
 // Waits for the telling: the run's end.
 void shows_remote_ready_finish(void);
-// Writes a line the remote shows, and once it is on the terminal says so through drawn.
-STATUS enum status shows_remote_ready_say(const struct shows_remote_writer *out, str line, void (*drawn)(void *ctx),
-                                          void *ctx, struct error *err);
-// stdout as a writer.
-struct shows_remote_writer shows_remote_stdout(void);
 
 // ---- discovery (discovery.c)
 
@@ -274,6 +266,12 @@ void shows_remote_info_panel(const struct buildinfo_line *lines, size_t count, s
 void shows_remote_info_text(struct buf *out);
 
 // ---- the terminal UI (ui.c)
+
+// One line on the remote's screen, left there while a picker comes over it; this copy is then up (ready.c).
+STATUS enum status shows_remote_say(str line, struct error *err);
+// The remote while no picker may be up, since ix moves to a new build: one line, waiting for a key, which is the
+// remote's stopping spot. The new build starts it again. If ix stays, *again says he chooses on, or quits.
+STATUS enum status shows_remote_rest(bool *again, struct error *err);
 
 // What the remote shows and knows.
 struct shows_remote_model {

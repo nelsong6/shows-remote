@@ -627,6 +627,8 @@ STATUS static enum status ui_screen_open(struct ui_screen *s, struct error *err)
         return status_failed;
     }
     s->open = true;
+    struct error untitled; // the tab then keeps the app's name
+    (void)tui_terminal_title(&s->terminal, STR("Shows remote"), &untitled);
     return status_ok;
 }
 
@@ -726,6 +728,51 @@ static bool ui_is_quit(const struct tui_key_event *key) {
            (ui_is_char(key->code, 'c') && (key->modifiers & TUI_KEY_CONTROL) != 0);
 }
 
+// One line, alone on the screen.
+STATUS static enum status ui_line(struct ui_screen *screen, str line, struct error *err) {
+    struct tui_frame frame;
+    if (tui_terminal_begin(&screen->terminal, &frame, err) != status_ok) {
+        return status_failed;
+    }
+    ui_paragraph(&frame, frame.area, line, nullptr, true, tui_style());
+    return tui_terminal_end(&screen->terminal, &frame, err);
+}
+
+enum status shows_remote_say(str line, struct error *err) {
+    struct ui_screen screen = {0};
+    if (ui_screen_open(&screen, err) != status_ok) {
+        return status_failed;
+    }
+    enum status st = ui_line(&screen, line, err);
+    if (st == status_ok) {
+        shows_remote_ready_drawn(nullptr);
+    }
+    ui_screen_close(&screen);
+    return st;
+}
+
+enum status shows_remote_rest(bool *again, struct error *err) {
+    *again = false;
+    struct ui_screen screen = {0};
+    if (ui_screen_open(&screen, err) != status_ok) {
+        return status_failed;
+    }
+    enum status st = status_ok;
+    for (bool done = false; st == status_ok && !done;) {
+        st = ui_line(&screen, STR("ix is moving to a new build. Enter chooses an instance, q quits."), err);
+        struct tui_event event;
+        if (st != status_ok || (st = tui_event_read(&event, err)) != status_ok) {
+            break;
+        }
+        bool pressed = event.kind == tui_event_key && event.key.kind == tui_key_press;
+        *again = pressed && event.key.code.key == tui_key_enter;
+        done = *again || (pressed && ui_is_quit(&event.key));
+        tui_event_drop(&event);
+    }
+    ui_screen_close(&screen);
+    return st;
+}
+
 // What the palette asked for.
 enum ui_palette : uint8_t { ui_palette_go_on, ui_palette_next, ui_palette_switch, ui_palette_quit };
 
@@ -738,7 +785,7 @@ STATUS static enum status ui_palette(struct ui_run_state *r, struct ui_screen *s
     struct shows_remote_choices choices;
     shows_remote_palette_choices(&r->model, &choices);
     struct buf action = SHOWS_REMOTE_BUF;
-    bool picked = false;
+    enum shows_remote_picked picked = shows_remote_picked_none;
     struct error pick_err;
     enum status picked_status =
         shows_remote_picker_select(STR("Shows remote — commands"), &choices, &action, &picked, &pick_err);
@@ -752,7 +799,7 @@ STATUS static enum status ui_palette(struct ui_run_state *r, struct ui_screen *s
     if (picked_status != status_ok) {
         ui_set(&r->model.notice, error_text(&pick_err));
         *next = ui_palette_next;
-    } else if (!picked) {
+    } else if (picked != shows_remote_picked_one) {
         *next = ui_palette_next;
     } else if (str_eq(a, STR("switch"))) {
         *next = ui_palette_switch;

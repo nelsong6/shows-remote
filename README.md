@@ -38,8 +38,9 @@ dialed again.
 
 The remote writes it after each turn that changed it (a key, a palette choice, a new round), and
 as it ends; never on a timer. Quitting (q, Esc, Ctrl+C, the palette's quit, or cancelling the
-picker) clears "open". A release, a crash or a failure keeps it, so entry, asking
-`shows_remote_saved_open` (include/shows_remote.h), starts it again with `shows-remote --restore`. A
+picker) clears "open". A release, a crash or a failure keeps it, and the next start then brings the
+remote back (`--restore` does so in any case). As ix moves to a new build it closes the picker, which is
+no quitting: the remote waits on one line, and the new build starts it again in its tab. A
 target on the command line wins over the saved one. The save is opened once this copy holds the
 one-copy lock.
 
