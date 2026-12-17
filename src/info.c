@@ -1,5 +1,4 @@
-// The palette's info panel: buildinfo's lines (its repo, link, release, build time in Pacific
-// time, where it runs from and its checkout) and where the log is. A value that is missing or
+// The palette's info panel: what every app's Info says (ix/buildinfo), and where the log is. A value that is missing or
 // unreadable says so on screen.
 #include "internal.h"
 
@@ -26,10 +25,10 @@ void shows_remote_info_text(struct buf *out) {
     int64_t now_ns = platform_unix_ns();
     struct timespec now = {.tv_sec = now_ns / 1000000000, .tv_nsec = (long)(now_ns % 1000000000)};
     struct buildinfo_lines lines;
-    buildinfo_read(now, alloc_heap(), &lines);
+    buildinfo_read(STR("ix/shows-remote"), now, alloc_heap(), &lines);
     struct buf log = SHOWS_REMOTE_BUF;
     shows_remote_log_status(&log);
-    shows_remote_info_panel(lines.line, BUILDINFO_LINES, buf_str(&log), out);
+    shows_remote_info_panel(lines.line, lines.len, buf_str(&log), out);
     buf_drop(&log);
     buildinfo_lines_drop(&lines);
 }
