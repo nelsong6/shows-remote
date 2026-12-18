@@ -1,6 +1,6 @@
 # Local testing and updating the running app
 
-The app is C, built by anvil/builder into one native executable. ix/tui draws the controller; the
+The app is C, built by ix/builder into one native executable. ix/tui draws the controller; the
 instance picker and the `/` command palette are the world's pickers, drawn by fzt-automate over
 the remote's pane. PowerShell below is development tooling only.
 

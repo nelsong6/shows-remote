@@ -54,7 +54,7 @@ The test kit's kept saves are in `test/<declaration hash>.save`.
 
 ## Build and verify
 
-anvil/builder builds it and its tests, under ASan and UBSan. In an ix/ix checkout (its ix.md, §8.1):
+ix/builder builds it and its tests, under ASan and UBSan. In an ix/ix checkout (its ix.md, §8.1):
 
 ```powershell
 bootstrap test ix/shows-remote=<this checkout>
