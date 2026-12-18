@@ -26,3 +26,5 @@ ix/tui
 yyjson
 # The house's PCs (house_pcs.h): the PCs the picker asks.
 ix/house
+# Its pickers and its word that it is up: calls on the core through the run's line (sessions/calls.h).
+ix/sessions

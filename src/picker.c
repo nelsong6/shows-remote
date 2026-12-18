@@ -60,23 +60,11 @@ static str picker_copy(str s) {
 
 // fzt reads each row as depth, name, description, hint, number and tags (the sessions role writes
 // them so); it searches the name and description and prints the number.
-void shows_remote_picker_request(str title, const struct shows_remote_choices *c, struct lang_picker_open *out) {
-    struct allocator *a = alloc_heap();
-    *out = (struct lang_picker_open){0};
-    const str args[] = {STR("pick"),    STR("--border"),         STR("--title"),  title,
-                        STR("--header"), STR("Action\tDetails"), STR("--tiered"), STR("--nth"),
-                        STR("1,2"),     STR("--accept-nth"),     STR("4")};
-    for (size_t i = 0; i < sizeof args / sizeof args[0]; i++) {
-        lang_strs_push(a, &out->args, args[i]);
-    }
-    out->target = lang_new(a, &lang_target_desc);
-    lang_target_set_caller(out->target, lang_new(a, &lang_caller_desc));
-    out->border_lines = picker_copy(STR("none"));
-    out->has_border_lines = true;
-    out->capability = picker_copy(STR("fzt-automate"));
+struct lang_row *shows_remote_picker_rows(const struct shows_remote_choices *c) {
+    struct lang_row *rows = ALLOC_ZEROED(alloc_heap(), struct lang_row, c->len == 0 ? 1 : c->len);
     struct buf text = SHOWS_REMOTE_BUF;
     for (size_t i = 0; i < c->len; i++) {
-        struct lang_row *row = lang_list_push(a, &lang_row_desc, &out->rows);
+        struct lang_row *row = &rows[i];
         buf_clear(&text);
         shows_remote_picker_field(buf_str(&c->items[i].name), &text);
         row->name = picker_copy(buf_str(&text));
@@ -87,77 +75,77 @@ void shows_remote_picker_request(str title, const struct shows_remote_choices *c
         row->id = (uint32_t)i;
     }
     buf_drop(&text);
+    return rows;
 }
 
-enum status shows_remote_picker_picked(const struct lang_picker_answer *answer, const struct shows_remote_choices *c,
+void shows_remote_picker_rows_drop(struct lang_row *rows, size_t count) {
+    for (size_t i = 0; i < count; i++) lang_clear(alloc_heap(), &lang_row_desc, &rows[i]);
+    ALLOC_DROP(alloc_heap(), rows, count == 0 ? 1 : count);
+}
+
+enum status shows_remote_picker_picked(const struct sessions_call_picked *answer, const struct shows_remote_choices *c,
                                        struct buf *id, enum shows_remote_picked *picked, struct error *err) {
     *picked = answer->withdrawn ? shows_remote_picked_withdrawn : shows_remote_picked_none;
-    const uint32_t *row = lang_picker_answer_get_row(answer);
-    if (row == nullptr) {
+    if (!answer->picked) {
         return status_ok;
     }
-    if (*row >= c->len) {
+    if (answer->row >= c->len) {
         error_set(err, "The picker returned an unknown selection");
         return status_failed;
     }
-    buf_put(id, buf_str(&c->items[*row].id));
+    buf_put(id, buf_str(&c->items[answer->row].id));
     *picked = shows_remote_picked_one;
     return status_ok;
 }
 
-// The world the pickers open in: the one this program's pane is in, found by asking the worlds,
-// never named here.
-enum status shows_remote_picker_world(struct lang_world *app, struct lang_mine *out, struct error *err) {
-    *out = (struct lang_mine){0};
-    if (app != nullptr) {
-        out->world = app;
-        return status_ok;
+enum status shows_remote_picker_world(struct lang_world *app, struct shows_remote_place *out, struct error *err) {
+    *out = (struct shows_remote_place){0};
+    const struct lang_app_caller *caller = app != nullptr ? lang_world_app_caller(app) : nullptr;
+    out->line = sessions_core_line_current();
+    if (caller == nullptr || out->line == nullptr) {
+        error_set(err, "The pickers open through the world, and this runs in none: only an app of ix has one");
+        return status_failed;
     }
-    struct platform_caller_facts f;
-    platform_caller_facts(alloc_heap(), &f);
-    struct lang_caller_facts facts = {
-        .tty = buf_str(&f.tty),
-        .working_directory = buf_str(&f.working_directory),
-        .parent_pids = {f.parent_pids.items, f.parent_pids.len},
-        .pid = f.pid,
-    };
-    struct lang_world_error werr;
-    enum status st = lang_world_connect_caller(alloc_heap(), buf_str(&f.ix), &facts, out, &werr);
-    platform_caller_facts_drop(&f);
-    if (st != status_ok) {
-        str why = error_text(&werr.text);
-        error_set(err, "The pickers open through the world, and it isn't reachable: %.*s", (int)why.len, why.ptr);
-    }
-    return st;
-}
-
-void shows_remote_picker_world_done(struct lang_world *app, struct lang_mine *mine) {
-    if (app == nullptr || mine->world != app) {
-        lang_mine_drop(mine);
-    }
+    out->has_pane = caller->has_pane;
+    out->pane = caller->pane;
+    out->instance = caller->instance;
+    return status_ok;
 }
 
 enum status shows_remote_picker_select(str title, const struct shows_remote_choices *c, struct buf *id,
                                        enum shows_remote_picked *picked, struct error *err) {
     *picked = shows_remote_picked_none;
-    struct lang_world *app = lang_world_current();
-    struct lang_mine mine;
-    if (shows_remote_picker_world(app, &mine, err) != status_ok) {
+    struct shows_remote_place here;
+    if (shows_remote_picker_world(lang_world_current(), &here, err) != status_ok) {
         return status_failed;
     }
-    struct lang_picker_open open;
-    shows_remote_picker_request(title, c, &open);
-    struct lang_picker_answer *answer = nullptr;
-    struct lang_world_error werr;
-    enum status st = lang_world_picker_open(mine.world, &open, &answer, &werr);
-    lang_clear(alloc_heap(), &lang_picker_open_desc, &open);
-    shows_remote_picker_world_done(app, &mine);
+    if (!here.has_pane) {
+        error_set(err, "The picker opens over this program's pane, and it runs in none");
+        return status_failed;
+    }
+    const str args[] = {STR("pick"),    STR("--border"),         STR("--title"),  title,
+                        STR("--header"), STR("Action\tDetails"), STR("--tiered"), STR("--nth"),
+                        STR("1,2"),     STR("--accept-nth"),     STR("4")};
+    struct lang_row *rows = shows_remote_picker_rows(c);
+    // Over the program's pane, by a call on the core; the pick is waited for here.
+    struct sessions_call_picker how = {.pane = here.pane,
+                                       .capability = STR("fzt-automate"),
+                                       .args = args,
+                                       .nargs = sizeof args / sizeof args[0],
+                                       .rows = rows,
+                                       .nrows = c->len,
+                                       .borderless = true};
+    struct sessions_call_picked answer;
+    struct sessions_call_error werr;
+    enum status st = sessions_call_picker(here.line, &how, &answer, &werr);
+    shows_remote_picker_rows_drop(rows, c->len);
     if (st != status_ok) {
-        str why = error_text(&werr.text);
+        buf_drop(&answer.text);
+        str why = error_text(&werr.error);
         error_set(err, "The picker failed: %.*s", (int)why.len, why.ptr);
         return status_failed;
     }
-    st = shows_remote_picker_picked(answer, c, id, picked, err);
-    lang_free(alloc_heap(), &lang_picker_answer_desc, answer);
+    st = shows_remote_picker_picked(&answer, c, id, picked, err);
+    buf_drop(&answer.text);
     return st;
 }

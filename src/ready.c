@@ -7,24 +7,17 @@
 
 static atomic_bool ready_told;
 static struct platform_thread *ready_thread;
+// Where the telling goes: the run's line and its run, read on its run thread, before the thread starts.
+static struct shows_remote_place ready_place;
 
 // A copy a person typed in a pane is no start of the world's, which the world says; that is
-// logged, never shown.
-// arg is the app's own World in the world's process, read on its run thread; the thread is joined
-// before the run returns, so the World outlives it.
+// logged, never shown. The thread is joined before the run returns, so the line outlives it.
 static void ready_tell(void *arg) {
-    struct lang_world *app = arg;
-    struct lang_mine mine;
-    struct error err;
-    if (shows_remote_picker_world(app, &mine, &err) != status_ok) {
-        SHOWS_REMOTE_INFO("ready-untold", SHOWS_REMOTE_F("why", error_text(&err)));
-        return;
+    (void)arg;
+    struct sessions_call_error werr;
+    if (sessions_call_app_up(ready_place.line, ready_place.instance, &werr) != status_ok) {
+        SHOWS_REMOTE_INFO("ready-untold", SHOWS_REMOTE_F("why", error_text(&werr.error)));
     }
-    struct lang_world_error werr;
-    if (lang_world_role_ready(mine.world, &(struct lang_role_ready){0}, &werr) != status_ok) {
-        SHOWS_REMOTE_INFO("ready-untold", SHOWS_REMOTE_F("why", error_text(&werr.text)));
-    }
-    shows_remote_picker_world_done(app, &mine);
 }
 
 void shows_remote_ready_drawn(void *ctx) {
@@ -33,7 +26,11 @@ void shows_remote_ready_drawn(void *ctx) {
         return;
     }
     struct error err;
-    if (platform_thread_start(ready_tell, lang_world_current(), 0, "shows-ready", &ready_thread, &err) != status_ok) {
+    if (shows_remote_picker_world(lang_world_current(), &ready_place, &err) != status_ok) {
+        SHOWS_REMOTE_INFO("ready-untold", SHOWS_REMOTE_F("why", error_text(&err)));
+        return;
+    }
+    if (platform_thread_start(ready_tell, nullptr, 0, "shows-ready", &ready_thread, &err) != status_ok) {
         ready_thread = nullptr;
         SHOWS_REMOTE_INFO("ready-untold", SHOWS_REMOTE_F("why", error_text(&err)));
     }

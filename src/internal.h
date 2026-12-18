@@ -5,6 +5,8 @@
 #define SHOWS_REMOTE_INTERNAL_H
 
 #include <stdatomic.h>
+#include <sessions/calls_picker.h>
+#include <sessions/door.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -212,21 +214,25 @@ void shows_remote_choices_push(struct shows_remote_choices *c, str id, str name,
 void shows_remote_choices_drop(struct shows_remote_choices *c);
 // A row's text with its control characters made spaces, appended to out.
 void shows_remote_picker_field(str value, struct buf *out);
-// The picker the world shows over the caller's pane, its parts the heap's (lang_clear).
-void shows_remote_picker_request(str title, const struct shows_remote_choices *c, struct lang_picker_open *out);
+// The picker's rows, from the heap, given back with shows_remote_picker_rows_drop.
+struct lang_row *shows_remote_picker_rows(const struct shows_remote_choices *c);
+void shows_remote_picker_rows_drop(struct lang_row *rows, size_t count);
 // How a picker ended: with a choice, with none, or closed by ix itself, which moves to a new build.
 enum shows_remote_picked : uint8_t { shows_remote_picked_none, shows_remote_picked_one, shows_remote_picked_withdrawn };
 
 // What was picked; a choice's id is in id.
-STATUS enum status shows_remote_picker_picked(const struct lang_picker_answer *answer,
+STATUS enum status shows_remote_picker_picked(const struct sessions_call_picked *answer,
                                               const struct shows_remote_choices *c, struct buf *id,
                                               enum shows_remote_picked *picked, struct error *err);
-// The world the pickers open in, connected.
-// app is the app's own World in the world's process (lang_world_current on its run thread), which
-// is no world's caller (ORD-1004): out is then that World, borrowed, never closed; nullptr finds the
-// world by the process's facts. Let go of with shows_remote_picker_world_done.
-STATUS enum status shows_remote_picker_world(struct lang_world *app, struct lang_mine *out, struct error *err);
-void shows_remote_picker_world_done(struct lang_world *app, struct lang_mine *mine);
+// Where the pickers open: the run's line to the core, and the pane and run of the app (app, its World on its run
+// thread, lang_world_current). Outside ix there is none, which fails.
+struct shows_remote_place {
+    struct sessions_door_line *line;
+    bool has_pane;
+    uint32_t pane;
+    uint64_t instance;
+};
+STATUS enum status shows_remote_picker_world(struct lang_world *app, struct shows_remote_place *out, struct error *err);
 STATUS enum status shows_remote_picker_select(str title, const struct shows_remote_choices *c, struct buf *id,
                                               enum shows_remote_picked *picked, struct error *err);
 
