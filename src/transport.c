@@ -6,6 +6,8 @@
 
 #include <stdatomic.h>
 
+#include <retry.h>
+
 bool shows_remote_valid_host(str host) {
     if (host.len == 0 || host.len > 253) {
         return false;
@@ -204,6 +206,7 @@ struct shows_remote_session {
     size_t waiting_len, waiting_cap;
     struct platform_queue *requests; // struct request
     struct platform_queue *events;   // struct shows_control_frame
+    struct retry_ready *heard;       // told after each frame on events: a call's wait for its answer (ix/retry)
     struct platform_thread *worker;
     struct platform_thread *watcher; // the worker's, read once it is joined
     uint64_t next_id;
@@ -218,6 +221,7 @@ static void frame_send(struct shows_remote_session *s, enum shows_control_frame_
     if (!platform_queue_send(s->events, &f)) {
         shows_control_frame_drop(&f);
     }
+    retry_ready_tell(s->heard);
 }
 
 static void waiting_push(struct shows_remote_session *s, uint64_t id, const struct shows_control_command *c) {
@@ -398,6 +402,7 @@ enum status shows_remote_session_connect(str host, bool local, struct shows_remo
         .target = SHOWS_REMOTE_BUF,
         .requests = platform_queue_new(alloc_heap(), sizeof(struct request)),
         .events = platform_queue_new(alloc_heap(), sizeof(struct shows_control_frame)),
+        .heard = retry_ready_new(),
         .local = local,
     };
     atomic_init(&s->closing, false);
@@ -449,43 +454,59 @@ bool shows_remote_session_try_recv(struct shows_remote_session *s, struct shows_
     return platform_queue_try_recv(s->events, out);
 }
 
+// What a call waits for on the session's events: its own answer, or the connection's end. Each frame
+// taken meanwhile that is neither is dropped.
+struct answer_wait {
+    struct shows_remote_session *s;
+    uint64_t id;
+    struct buf *out;
+    struct error *err;
+    enum status result;
+};
+
+static bool answer_heard(void *context) {
+    struct answer_wait *w = context;
+    struct shows_control_frame f;
+    while (platform_queue_try_recv(w->s->events, &f)) {
+        bool done = false;
+        if (f.kind == SHOWS_CONTROL_FRAME_REPLY && f.id == w->id) {
+            done = true;
+            if (f.ok) {
+                buf_put(w->out, buf_str(&f.text));
+            } else {
+                error_set(w->err, "%.*s", (int)f.text.len, f.text.ptr);
+                w->result = status_failed;
+            }
+        } else if (f.kind == SHOWS_CONTROL_FRAME_DISCONNECTED) {
+            done = true;
+            error_set(w->err, "%.*s", (int)f.text.len, f.text.ptr);
+            w->result = status_failed;
+        }
+        shows_control_frame_drop(&f);
+        if (done) {
+            return true;
+        }
+    }
+    return false;
+}
+
 enum status shows_remote_session_call(struct shows_remote_session *s, const struct shows_control_command *c,
                                       struct buf *out, struct error *err) {
     uint64_t id;
     if (shows_remote_session_send(s, c, &id, err) != status_ok) {
         return status_failed;
     }
-    uint64_t deadline = platform_timer_ms() + SHOWS_REMOTE_REQUEST_TIMEOUT_MS;
-    for (;;) {
-        uint64_t now = platform_timer_ms();
-        struct shows_control_frame f;
-        if (now >= deadline || platform_queue_recv_ms(s->events, &f, deadline - now) != platform_recv_got) {
-            char id_text[24];
-            SHOWS_REMOTE_WARN("timeout", SHOWS_REMOTE_F("target", buf_str(&s->target)),
-                              SHOWS_REMOTE_F("id", shows_remote_u64_text(id, id_text)));
-            error_set(err, "Remote response timed out. The outcome may be unknown; check status before retrying.");
-            return status_failed;
-        }
-        enum status result = status_ok;
-        bool done = false;
-        if (f.kind == SHOWS_CONTROL_FRAME_REPLY && f.id == id) {
-            done = true;
-            if (f.ok) {
-                buf_put(out, buf_str(&f.text));
-            } else {
-                error_set(err, "%.*s", (int)f.text.len, f.text.ptr);
-                result = status_failed;
-            }
-        } else if (f.kind == SHOWS_CONTROL_FRAME_DISCONNECTED) {
-            done = true;
-            error_set(err, "%.*s", (int)f.text.len, f.text.ptr);
-            result = status_failed;
-        }
-        shows_control_frame_drop(&f);
-        if (done) {
-            return result;
-        }
+    struct answer_wait w = {.s = s, .id = id, .out = out, .err = err, .result = status_ok};
+    struct error late; // the time-out is said below in its own words
+    if (retry_ready_wait(s->heard, STR("the player's answer"), SHOWS_REMOTE_REQUEST_TIMEOUT_MS, nullptr, answer_heard,
+                         &w, &late) == status_ok) {
+        return w.result;
     }
+    char id_text[24];
+    SHOWS_REMOTE_WARN("timeout", SHOWS_REMOTE_F("target", buf_str(&s->target)),
+                      SHOWS_REMOTE_F("id", shows_remote_u64_text(id, id_text)));
+    error_set(err, "Remote response timed out. The outcome may be unknown; check status before retrying.");
+    return status_failed;
 }
 
 void shows_remote_session_close(struct shows_remote_session *s) {
@@ -517,6 +538,7 @@ void shows_remote_session_close(struct shows_remote_session *s) {
     }
     platform_queue_unref(s->requests);
     platform_queue_unref(s->events);
+    retry_ready_free(s->heard);
     for (size_t i = 0; i < s->waiting_len; i++) {
         shows_control_command_drop(&s->waiting[i].command);
     }

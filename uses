@@ -28,3 +28,5 @@ yyjson
 ix/house
 # Its pickers and its word that it is up: calls on the core through the run's line (sessions/calls.h).
 ix/sessions
+# A call's wait for its answer on the session's events (retry_ready_wait).
+ix/retry
