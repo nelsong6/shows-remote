@@ -40,16 +40,13 @@ void shows_remote_choices_drop(struct shows_remote_choices *c) {
 // A row's text with its control characters (Unicode's Cc: C0, DEL and C1) made spaces, as the
 // picker draws one line a row.
 void shows_remote_picker_field(str value, struct buf *out) {
-    for (size_t i = 0; i < value.len; i++) {
-        unsigned char c = (unsigned char)value.ptr[i];
-        if (c < 0x20 || c == 0x7f) {
+    for (size_t i = 0; i < value.len;) {
+        size_t start = i;
+        uint32_t r = utf8_next(value, &i);
+        if (r < 0x20 || (r >= 0x7f && r <= 0x9f)) {
             buf_put_byte(out, ' ');
-        } else if (c == 0xc2 && i + 1 < value.len && (unsigned char)value.ptr[i + 1] >= 0x80 &&
-                   (unsigned char)value.ptr[i + 1] <= 0x9f) {
-            buf_put_byte(out, ' ');
-            i++;
         } else {
-            buf_put_byte(out, (char)c);
+            buf_put(out, str_slice(value, start, i - start));
         }
     }
 }

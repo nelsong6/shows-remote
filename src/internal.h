@@ -12,6 +12,7 @@
 
 #include <authclient.h>
 #include <base.h>
+#include <base/utf8.h>
 #include <buildinfo.h>
 #include <decl.h>
 #include <language.h>

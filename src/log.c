@@ -118,19 +118,14 @@ void shows_remote_log_status(struct buf *out) {
 }
 
 void shows_remote_capped(str text, struct buf *out) {
-    size_t chars = 0;
-    for (size_t i = 0; i < text.len; i++) {
-        unsigned char c = (unsigned char)text.ptr[i];
-        if ((c & 0xC0) != 0x80) {
-            if (chars == LOG_MAX_VALUE) {
-                buf_put(out, str_slice(text, 0, i));
-                buf_put(out, STR("…"));
-                return;
-            }
-            chars++;
-        }
+    size_t at = 0;
+    for (size_t chars = 0; at < text.len && chars < LOG_MAX_VALUE; chars++) {
+        (void)utf8_next(text, &at);
     }
-    buf_put(out, text);
+    buf_put(out, str_slice(text, 0, at));
+    if (at < text.len) {
+        buf_put(out, STR("…"));
+    }
 }
 
 void shows_remote_log_to(struct logline_logger *logger, str role, enum logline_level level, str event,
