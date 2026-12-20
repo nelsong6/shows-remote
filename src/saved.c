@@ -4,32 +4,20 @@
 // a timer. Entry asks whether a remote was open (shows_remote_saved_open) and starts one with
 // --restore, which reads it back here.
 //
-// Nothing in it names this PC (house world §0.2): this PC's Shows is `local`, another PC is named
-// as the person chose it, and a show by its ID. A restore never fails on it: a target that isn't a
-// computer's name is the instance picker (and one that can't be reached opens the picker too,
-// remote.c), and a show gone from the round leaves the selection where the player is (ui.c).
+// It names no PC (house world §0.2): the remote drives this PC's Shows alone (SES-1020), and a show
+// is named by its ID. A restore never fails on it: a show gone from the round leaves the selection
+// where the player is (ui.c).
 #include "internal.h"
 
 #include "save/save.h"
 #include "save/save.inc"
 
 void shows_remote_save_fill(struct shows_remote_save *s, const struct shows_remote_now *now) {
-    *s = (struct shows_remote_save){.open = now->open,
-                                    .target = now->local ? STR("") : now->target,
-                                    .local = now->local,
-                                    .video = now->video,
-                                    .show = now->show};
+    *s = (struct shows_remote_save){.open = now->open, .video = now->video, .show = now->show};
 }
 
 void shows_remote_save_restore(const struct shows_remote_save *s, struct shows_remote_now *now) {
-    *now = (struct shows_remote_now){
-        .open = s->open, .target = s->target, .local = s->local, .video = s->video, .show = s->show};
-    if (now->local) {
-        now->target = STR("local");
-    } else if (!shows_remote_valid_host(now->target)) {
-        // Not a computer's name (or none): the instance picker.
-        now->target = STR("");
-    }
+    *now = (struct shows_remote_now){.open = s->open, .video = s->video, .show = s->show};
 }
 
 STATUS static enum status saved_file_open(str path, struct save_file *f, struct error *err) {

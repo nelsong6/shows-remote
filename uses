@@ -1,7 +1,5 @@
 # The components shows-remote builds with (pipeline-templates suites/c/uses.mjs, ORD-154): a world
 # component as <owner/repo>, an outside library by its name on the world's list. No versions.
-# The OpenBao token a player on another PC checks, asked as this machine (home token).
-ix/auth-client
 ix/base
 # The info panel's lines and --version.
 ix/buildinfo
@@ -22,11 +20,9 @@ ix/save
 ix/shows-control
 # The full-screen remote: ratatui and crossterm's port.
 ix/tui
-# JSON values looked into: status, replies and the home inventory.
+# JSON values looked into: status and replies.
 yyjson
-# The house's PCs (house_pcs.h): the PCs the picker asks.
-ix/house
-# Its pickers and its word that it is up: calls on the core through the run's line (sessions/calls.h).
+# Its palette's picker and its word that it is up: calls on the core through the run's line (sessions/calls.h).
 ix/sessions
 # A call's wait for its answer on the session's events (retry_ready_wait).
 ix/retry

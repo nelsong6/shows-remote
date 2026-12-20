@@ -1,17 +1,17 @@
 # Terminal remote control
 
 `shows-remote` is an independently released console executable. Its
-interactive UI and one-shot commands control an already running Shows instance.
+interactive UI and one-shot commands control the Shows already running on this PC.
 The companion never initializes libmpv, opens SQLite, starts a desktop, or owns a
 round. The target owns playback and all authoritative NAS transactions.
 
 ## Transport and identity
 
-- **T0. Choose an instance.** Opening the app without a target checks the shared
-  home machine inventory and displays an fzt instance picker. It includes this
-  PC, explains unavailable computers, supports refresh, and never starts a player.
-  Explicit CLI targets skip discovery; one-shot commands never silently choose
-  a computer. The at-menu entry launches the generic app without a target.
+- **T0. This PC's player only.** Opening the app connects to Shows on this PC; when it
+  isn't open, the remote shows Disconnected and why, `r` tries again, and no player
+  starts. There is no instance picker and no target: another PC's player is no longer
+  reached (SES-1020; kb `absorbed-systems-during-genesis`), so a person drives it from
+  that PC.
   The interactive run (no command) is one copy
   ([FP-17](https://openproject.home.romaine.life/wp/FP-17)): it holds
   [one-copy](https://forgejo.romaine.life/ix/one-copy)'s `shows-remote` lock
@@ -19,22 +19,12 @@ round. The target owns playback and all authoritative NAS transactions.
   second one prints `shows-remote is already open` and exits 1. One-shot commands never
   take the lock, so scripts and Claude sessions run them while the remote is open.
 
-- **T1. Direct HTTP.** This PC's player answers on `127.0.0.1:45831`
-  (`SHOWS_CONTROL_PORT`). Another PC's answers on port 45832 (`SHOWS_REMOTE_PORT`), which
-  serves only the routes here. The client follows no redirects. Traffic is plain HTTP on
-  the home network: home-sync's firewall rule limits the port to the local subnet, a
-  token seen there is usable until it expires, and the remote takes the player's identity
-  from the home name and T4.
-- **T2. OpenBao sign-in.** Each request to another PC carries a token OpenBao signed for
-  this PC (role `shows`), from `romaine-auth home-token`, which logs in with the device
-  key. It lasts five minutes. While a status stream is open, the stream's frames replace
-  it in the background once under 90 seconds remain, so no command or preview waits on a
-  sign-in; that is one `romaine-auth` run about every three and a half minutes while a
-  remote is open. A request with under 30 seconds left signs in and waits. There is no
-  timer. The player checks it against OpenBao's published keys. An unreachable OpenBao
-  means no new connection; one already open keeps its status stream.
-  Targets are computer hostnames, containing letters, digits, dots and hyphens, starting
-  with a letter or digit. Shows issues no credentials.
+- **T1. Direct HTTP on loopback.** This PC's player answers on `127.0.0.1:45831`
+  (`SHOWS_CONTROL_PORT`), through ix/shows-control's `player` door; nothing else is
+  reached. The client follows no redirects, and takes the player's identity from T4.
+- **T2. No sign-in.** The player on loopback asks no token. The OpenBao token each request
+  to another PC's port 45832 carried went with that port (SES-1020). Shows issues no
+  credentials.
 - **T3. Commands are data.** Commands are typed JSON in HTTP request bodies, one at a
   time, never interpolated shell text.
 - **T4. Identity precedes controls.** `GET /remote/info` must identify
@@ -49,9 +39,8 @@ round. The target owns playback and all authoritative NAS transactions.
 
 - **C0. Discoverable actions.** `/` opens the fzt command palette, advertised on
   screen. It provides playback and current-round show selection when controls
-  are available, plus reconnect, change instance, info, and quit. Cancel executes
-  nothing. Switching closes the previous connection, leaves its player unchanged,
-  and returns to instance selection. Status queued while the palette is open
+  are available, plus reconnect, info, and quit. Cancel executes
+  nothing. Status queued while the palette is open
   is consumed before another playback command is accepted.
   **Toggle fullscreen** (`f`) remains available while connected and idle even
   without a loaded episode. It acts only on the controlled desktop window.
@@ -127,10 +116,8 @@ round. The target owns playback and all authoritative NAS transactions.
   the millisecond with its zone, `pid=`, the level (`info`, `warn`, `error`), the event,
   then the event's `name=value` fields and `role=client`, so it reads by time beside
   the target's `shows.log`.
-- **L2. What a failure leaves.** The client logs each instance it probed and why it
-  was unavailable (`instance-available`, `instance-unavailable`), the connection
-  (`connect`, `connect-failed`, `connection-lost`), its sign-in (`signed-in`,
-  `sign-in-failed`), each command
+- **L2. What a failure leaves.** The client logs the connection
+  (`connect`, `connect-failed`, `connection-lost`), each command
   (`send`, then `reply`, `rejected` or `timeout`, by `id`, with milliseconds),
   `closed` with how many requests went unanswered, and `disconnected` with the
   reason the UI dropped. A key that sent nothing is `not-sent`, with why. `status`
@@ -141,7 +128,7 @@ round. The target owns playback and all authoritative NAS transactions.
   moves the file to `shows-remote.log.old`, replacing the last one; the listed name
   never matches the old file, so the pile gets no line twice. Lines log-ship hadn't
   sent when the file rolled are on this PC only.
-- **L4. Nothing secret.** A reply's body, the round, preview frames and tokens are
+- **L4. Nothing secret.** A reply's body, the round and preview frames are
   never logged, only the summary fields above. Every value is still treated as outside
   text: it goes through logline's `redact`, the estate's one list of credential shapes
   (`name=value` secrets, bearer and basic headers, URL credentials and credential

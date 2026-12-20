@@ -1,17 +1,21 @@
 # Shows Remote
 
-Control Shows on the other TV from a terminal. The target must already have
-Shows open; the remote never starts a local player. The menu invokes its installed
+Control Shows on this PC from a terminal. Shows must already be open here; the
+remote never starts a player. The menu invokes its installed
 binary directly and the app sets its own window title to **Shows remote**.
 
 ```powershell
 shows-remote
 ```
 
-Open **apps → shows remote** in the at menu, or run the command above. The fzt
-picker checks the computers in the shared home inventory, lists available Shows
-instances first, and explains unavailable PCs. Select an instance to control it;
-**Refresh instances** checks again. No player starts as a side effect.
+Open **apps → shows remote** in the at menu, or run the command above. It connects to
+Shows on this PC; when Shows isn't open, it shows Disconnected and why, and `r` tries
+again. No player starts as a side effect.
+
+**Another PC's player can no longer be driven from here** (SES-1020: ix reaches no
+outside system). The instance picker, the `TARGET` argument and `--local` are gone with the
+player's network port and its OpenBao sign-in: to drive the TV on another PC, run the
+remote on that PC.
 
 The remote is one copy
 ([FP-17](https://openproject.home.romaine.life/wp/FP-17)): the at menu brings its one
@@ -23,7 +27,7 @@ open or not.
 Press `/` in the controller for its fzt command palette: playback controls,
 **Toggle fullscreen** on the controlled TV (`f` is the shortcut),
 **Play the … playlist** to switch the TV to another playlist (it resumes where that
-playlist was left, and works with nothing loaded), play a show from the current round, reconnect, change instance, **info**, or quit.
+playlist was left, and works with nothing loaded), play a show from the current round, reconnect, **info**, or quit.
 Arrows select a show; Enter plays it. Space sets play/pause, `s` plays, `p` pauses,
 `n` skips **and marks watched**, `b` goes back, `d` defers without marking watched,
 left/right seek 10 seconds, and `+`/`-` change volume. `q` leaves Shows running;
@@ -36,44 +40,41 @@ Drag to select text as usual; any key closes the panel. A local build says
 "development build, not from CI" for the values only CI can stamp.
 
 Press **v** or choose **Show ASCII video** in the palette to replace the round
-list with a live monochrome rendering of the target's video. Press **v** again
+list with a live monochrome rendering of the player's video. Press **v** again
 or choose **Show playlist** to return. Playback controls and connection messages
 remain visible; choosing a show is still available through the palette.
 
 The visualizer samples the existing GPU video surface, downscales to 160×90
 before readback, and transfers at most four frames per second (about 60 KB/s
 before transport overhead). It starts no decoder and saves no images. Turning it off,
-opening the palette or info panel, changing instance or quitting stops requests. Only one
+opening the palette or info panel or quitting stops requests. Only one
 preview request is outstanding; failures back off and remain visible without
 disabling playback controls. Frames older than two seconds are hidden. A
-minimized or fully covered target window reports that its video is unavailable
+minimized or fully covered player window reports that its video is unavailable
 rather than showing the stale surface from before it was hidden.
 
 Every session logs what it tried, sent and got back to
 `%LOCALAPPDATA%\shows-remote\shows-remote.log`. Read it from any PC with
-`search logs <words> --app shows-remote`; the target's half is under `--pc <target>`.
+`search logs <words> --app shows-remote`; the player's half is in its own log on the same PC.
 
 ```powershell
-shows-remote upstairspc status
-shows-remote upstairspc queue
-shows-remote upstairspc play
-shows-remote upstairspc pause
-shows-remote upstairspc fullscreen
-shows-remote upstairspc playlist background
-shows-remote upstairspc preview
-shows-remote upstairspc play "The Simpsons"
-shows-remote upstairspc seek -30
-shows-remote upstairspc volume 50
-shows-remote upstairspc status --json
+shows-remote status
+shows-remote queue
+shows-remote play
+shows-remote pause
+shows-remote fullscreen
+shows-remote playlist background
+shows-remote preview
+shows-remote play "The Simpsons"
+shows-remote seek -30
+shows-remote volume 50
+shows-remote status --json
 ```
 
-An explicit target skips the picker. `--restore` opens the remote as its save left it (the
-PC, the video view and the selected show), the picker when that PC can't be reached; entry
-uses it after a release or a crash. One-shot commands require a target or
-`--local`; there is no default computer. `--local` controls this PC;
-`--channel dev` selects the target's installed dev channel. Failures exit nonzero
-and print to stderr. The interactive remote names the target, shows its alerts
-and disables controls while disconnected or waiting for a reply. A timed-out
+`--restore` opens the remote as its save left it (the video view and the selected show);
+entry uses it after a release or a crash. Commands act on this PC's Shows. Failures exit
+nonzero and print to stderr. The interactive remote shows the player's alerts and disables
+controls while disconnected or waiting for a reply. A timed-out
 command may already have applied; inspect status before retrying.
 
 ## Installation
@@ -87,32 +88,22 @@ installer; the remote does not check for updates on every opening. Defender skip
 that folder through home-sync's exclusion for every managed tool, and home-sync
 refuses a release not signed by the at-terminal certificate.
 
-The instance picker and command palette open as popups of the world over the remote's
+The command palette opens as a popup of the world over the remote's
 pane, drawn by the fzt-automate the world keeps running (`picker open`,
-FZTA-25), so no program starts for them. Outside the world they say so and fail.
+FZTA-25), so no program starts for it. Outside the world it says so and fails.
 
-Discovery reads `%LOCALAPPDATA%\shell-config-profile-home\machine\state.json`, the home
-profile's checkout that converge keeps from source (the world will hand the inventory in once it can, ORD-166; the Rust's
-`SHOWS_REMOTE_INVENTORY` override was dropped, and the tests name their own file in
-code). This PC is the inventory's machine whose `computer` is this PC's host name. Names come from
-that inventory, never a hardcoded list. This PC connects over loopback; other
-PCs connect to the player's network port, 45832. Discovery probes concurrently and
-uses the normal bounded status request.
+This PC's player answers on loopback, port 45831; leave `SHOWS_CONTROL_PORT` unset
+normally. Another PC's player, at its network port 45832 with a five-minute token OpenBao
+signed for this PC, is no longer reached (SES-1020).
 
-Each home PC signs in with its own key: `romaine-auth home-token` logs in to OpenBao and
-saves a five-minute token, which an open remote replaces before it runs out. A PC needs a
-login in `nelsong6/openbao` with the `shows-token` policy. home-sync opens the port to
-the local subnet. Traffic is plain HTTP on the home network. The loopback port is 45831;
-leave `SHOWS_CONTROL_PORT` and `SHOWS_REMOTE_PORT` unset normally.
-
-Release target requests log to `%APPDATA%\shows\shows.log`. The remote stores no
+The player's requests log to `%APPDATA%\shows\shows.log`. The remote stores no
 library, history, playback state or secrets.
 
 ## Home-service checklist applicability
 
 - Tickets, source, CI and releases belong to the independent shows-remote project.
 - Installation is home-sync's signed managed-tool release, with no desktop bundle.
-- Sign-in is the PC's OpenBao login. No new hosted service, browser login, identity
+- There is no sign-in: the player is on loopback. No new hosted service, browser login, identity
   issuer, secret store, DNS record, TLS listener or homepage URL is introduced.
 - No new durable business state needs backup; the NAS database stays authoritative.
 - The app is on demand. Connection state and exit status report unavailability;

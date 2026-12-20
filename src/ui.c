@@ -1,6 +1,6 @@
-// The remote on a terminal: the target's playback, its current round or an ASCII picture of its
-// video, the last result, and the keys. The palette and the instance picker are the world's
-// pickers, drawn over this pane while the remote gives up the terminal.
+// The remote on a terminal: this PC's Shows, its playback, its current round or an ASCII picture of
+// its video, the last result, and the keys. The palette is the world's picker, drawn over this pane
+// while the remote gives up the terminal.
 #include "internal.h"
 
 #include <math.h>
@@ -28,7 +28,6 @@ static yyjson_val *ui_status(const struct shows_remote_model *m) {
 
 void shows_remote_model_connecting(struct shows_remote_model *m, uint64_t id) {
     *m = (struct shows_remote_model){
-        .target = SHOWS_REMOTE_BUF,
         .notice = SHOWS_REMOTE_BUF,
         .preview_error = SHOWS_REMOTE_BUF,
         .info = SHOWS_REMOTE_BUF,
@@ -37,7 +36,7 @@ void shows_remote_model_connecting(struct shows_remote_model *m, uint64_t id) {
         .pending_at = ui_now(),
         .has_pending = true,
     };
-    buf_put(&m->notice, STR("Connecting to the running Shows instance…"));
+    buf_put(&m->notice, STR("Connecting to Shows on this PC…"));
 }
 
 static void ui_preview_forget(struct shows_remote_model *m) {
@@ -51,7 +50,6 @@ static void ui_preview_forget(struct shows_remote_model *m) {
 void shows_remote_model_drop(struct shows_remote_model *m) {
     ui_preview_forget(m);
     shows_remote_json_drop(&m->status);
-    buf_drop(&m->target);
     buf_drop(&m->notice);
     buf_drop(&m->preview_error);
     buf_drop(&m->info);
@@ -61,8 +59,7 @@ void shows_remote_model_drop(struct shows_remote_model *m) {
 void shows_remote_model_disconnect(struct shows_remote_model *m, str message) {
     char id_text[24];
     str unanswered = m->has_pending ? shows_remote_u64_text(m->pending_id, id_text) : STR("none");
-    SHOWS_REMOTE_WARN("disconnected", SHOWS_REMOTE_F("target", buf_str(&m->target)),
-                      SHOWS_REMOTE_F("unanswered", unanswered), SHOWS_REMOTE_F("reason", message));
+    SHOWS_REMOTE_WARN("disconnected", SHOWS_REMOTE_F("unanswered", unanswered), SHOWS_REMOTE_F("reason", message));
     m->connected = false;
     m->has_pending = false;
     ui_preview_forget(m);
@@ -130,7 +127,8 @@ void shows_remote_model_receive(struct shows_remote_model *m, const struct shows
                 }
             }
             buf_clear(&m->wanted_show);
-            ui_set(&m->notice, STR("Connected. Controls affect only the target PC."));
+            ui_set(&m->notice,
+                   STR("Connected. Controls affect this PC's Shows only: another PC's player is driven from that PC."));
         }
         m->connected = true;
         shows_remote_json_drop(&m->status);
@@ -157,7 +155,7 @@ void shows_remote_model_receive(struct shows_remote_model *m, const struct shows
             }
             struct shows_remote_json result;
             struct error err;
-            str message = STR("Target accepted the request");
+            str message = STR("Shows accepted the request");
             bool parsed = shows_remote_json_parse(buf_str(&f->text), &result, &err) == status_ok;
             str said;
             if (parsed && shows_remote_str(shows_remote_get(shows_remote_json_root(&result), "message"), &said)) {
@@ -367,7 +365,7 @@ static void ui_round(struct tui_frame *f, const struct shows_remote_model *m, st
         tui_text_raw(&items[i].content, a, line);
     }
     struct tui_span span;
-    struct tui_title title = ui_title(&span, STR(" Target's current round · ↑↓ select · Enter play "));
+    struct tui_title title = ui_title(&span, STR(" Current round · ↑↓ select · Enter play "));
     struct tui_block block = tui_block_bordered();
     block.titles = &title;
     block.title_count = 1;
@@ -379,7 +377,7 @@ static void ui_round(struct tui_frame *f, const struct shows_remote_model *m, st
     tui_list_render(&list, area, f->buffer, &state);
 }
 
-void shows_remote_draw(struct tui_frame *f, const struct shows_remote_model *m, str target) {
+void shows_remote_draw(struct tui_frame *f, const struct shows_remote_model *m) {
     struct allocator *a = tui_frame_alloc(f);
     if (m->has_info) {
         // Borderless, so a drag across a line copies only its text.
@@ -413,9 +411,9 @@ void shows_remote_draw(struct tui_frame *f, const struct shows_remote_model *m, 
     str fullscreen = shows_remote_is_true(shows_remote_get(status, "window_fullscreen")) ? STR(" · fullscreen") : STR("");
     struct tui_span head_span;
     struct tui_title head_title =
-        ui_title(&head_span, ui_text(a, " Shows Remote → %.*s%.*s  ·  %.*s%.*s ", (int)target.len, target.ptr,
-                                     (int)playlist_part.len, playlist_part.ptr, (int)state.len, state.ptr,
-                                     (int)fullscreen.len, fullscreen.ptr));
+        ui_title(&head_span, ui_text(a, " Shows Remote → this PC%.*s  ·  %.*s%.*s ", (int)playlist_part.len,
+                                     playlist_part.ptr, (int)state.len, state.ptr, (int)fullscreen.len,
+                                     fullscreen.ptr));
     struct tui_block head = tui_block_bordered();
     head.titles = &head_title;
     head.title_count = 1;
@@ -448,7 +446,7 @@ void shows_remote_draw(struct tui_frame *f, const struct shows_remote_model *m, 
     // The last result, and the player's alerts.
     struct buf notice = {.a = a};
     if (m->has_pending) {
-        buf_put(&notice, STR("Waiting for target… "));
+        buf_put(&notice, STR("Waiting for Shows… "));
     }
     buf_put(&notice, buf_str(&m->notice));
     yyjson_val *alerts = shows_remote_get(status, "alerts");
@@ -480,7 +478,6 @@ void shows_remote_palette_choices(const struct shows_remote_model *m, struct sho
     *out = (struct shows_remote_choices){0};
     shows_remote_choices_push(out, STR("visualizer"), m->visualizer ? STR("Show playlist") : STR("Show ASCII video"),
                               STR("Switch the remote's view; leave TV playback unchanged"));
-    shows_remote_choices_push(out, STR("switch"), STR("Change instance"), STR("Choose another running Shows player"));
     shows_remote_choices_push(out, STR("reconnect"), STR("Reconnect"), STR("Connect again without replaying commands"));
     shows_remote_choices_push(out, STR("info"), STR("info"),
                               STR("Show this app's repo, build, install path and checkout"));
@@ -507,7 +504,7 @@ void shows_remote_palette_choices(const struct shows_remote_model *m, struct sho
             buf_clear(&name);
             buf_format(&name, "Play the %.*s playlist", (int)text.len, text.ptr);
             shows_remote_choices_push(out, buf_str(&id), buf_str(&name),
-                                      STR("Switch this instance; it resumes where that playlist was left"));
+                                      STR("Switch Shows to it; it resumes where that playlist was left"));
         }
     }
     if (shows_remote_model_ready(m)) {
@@ -524,7 +521,7 @@ void shows_remote_palette_choices(const struct shows_remote_model *m, struct sho
         };
         for (size_t i = 0; i < sizeof controls / sizeof controls[0]; i++) {
             shows_remote_choices_push(out, str_from(controls[i][0]), str_from(controls[i][1]),
-                                      STR("Control the selected instance"));
+                                      STR("Control Shows on this PC"));
         }
         yyjson_val *round = shows_remote_get(status, "round");
         for (size_t i = 0; i < shows_remote_len(round); i++) {
@@ -534,7 +531,7 @@ void shows_remote_palette_choices(const struct shows_remote_model *m, struct sho
             buf_clear(&name);
             buf_format(&name, "Play %.*s", (int)show.len, show.ptr);
             shows_remote_choices_push(out, buf_str(&id), buf_str(&name),
-                                      STR("Choose from this instance's current round"));
+                                      STR("Choose from the current round"));
         }
     }
     buf_drop(&id);
@@ -601,13 +598,13 @@ bool shows_remote_palette_command(const struct shows_remote_model *m, str action
 
 // ---- the terminal
 
-enum status shows_remote_show(struct tui_terminal *t, const struct shows_remote_model *m, str target,
+enum status shows_remote_show(struct tui_terminal *t, const struct shows_remote_model *m,
                               void (*drawn)(void *ctx), void *ctx, struct error *err) {
     struct tui_frame frame;
     if (tui_terminal_begin(t, &frame, err) != status_ok) {
         return status_failed;
     }
-    shows_remote_draw(&frame, m, target);
+    shows_remote_draw(&frame, m);
     if (tui_terminal_end(t, &frame, err) != status_ok) {
         return status_failed;
     }
@@ -645,21 +642,16 @@ static void ui_screen_close(struct ui_screen *s) {
 struct ui_run_state {
     struct shows_remote_model model;
     struct shows_remote_session *session;
-    str target;
     uint64_t started;
     uint64_t last_activity;
-    bool local;
     struct shows_remote_saving *saving; // nullptr: no save this run
 };
 
 // The remote's save after a turn: written only when it changed. Quit by the person, it is not
 // brought back.
 static void ui_save(const struct ui_run_state *r, bool open) {
-    struct shows_remote_now now = {.open = open,
-                                   .target = r->target,
-                                   .local = r->local,
-                                   .video = r->model.visualizer,
-                                   .show = shows_remote_model_selected_show(&r->model)};
+    struct shows_remote_now now = {
+        .open = open, .video = r->model.visualizer, .show = shows_remote_model_selected_show(&r->model)};
     shows_remote_saving_write(r->saving, &now);
 }
 
@@ -693,19 +685,18 @@ static void ui_drain(struct ui_run_state *r) {
 
 static void ui_model_for(struct ui_run_state *r, uint64_t id, bool visualizer) {
     shows_remote_model_connecting(&r->model, id);
-    buf_put(&r->model.target, r->target);
     r->model.visualizer = visualizer;
 }
 
-// r while disconnected: a new connection and a new model, keeping the view.
-static void ui_reconnect(struct ui_run_state *r) {
-    SHOWS_REMOTE_INFO("reconnect", SHOWS_REMOTE_F("target", r->target));
+// A connection to this PC's Shows and a new model, keeping the view; or, when it can't be had (Shows
+// isn't open here), Disconnected saying why, which r tries again.
+static void ui_connect(struct ui_run_state *r) {
     ui_drop_connection(r);
     struct shows_remote_session *session;
     struct error err;
     uint64_t id;
     struct shows_control_command watch = shows_remote_command(SHOWS_CONTROL_WATCH, 0, STR(""));
-    enum status st = shows_remote_session_connect(r->target, r->local, &session, &err);
+    enum status st = shows_remote_session_connect(&session, &err);
     if (st == status_ok && shows_remote_session_send(session, &watch, &id, &err) != status_ok) {
         shows_remote_session_close(session);
         st = status_failed;
@@ -723,58 +714,19 @@ static void ui_reconnect(struct ui_run_state *r) {
     r->last_activity = ui_now();
 }
 
+// r while disconnected.
+static void ui_reconnect(struct ui_run_state *r) {
+    shows_remote_log(logline_level_info, STR("reconnect"), nullptr, 0);
+    ui_connect(r);
+}
+
 static bool ui_is_quit(const struct tui_key_event *key) {
     return ui_is_char(key->code, 'q') || key->code.key == tui_key_esc ||
            (ui_is_char(key->code, 'c') && (key->modifiers & TUI_KEY_CONTROL) != 0);
 }
 
-// One line, alone on the screen.
-STATUS static enum status ui_line(struct ui_screen *screen, str line, struct error *err) {
-    struct tui_frame frame;
-    if (tui_terminal_begin(&screen->terminal, &frame, err) != status_ok) {
-        return status_failed;
-    }
-    ui_paragraph(&frame, frame.area, line, nullptr, true, tui_style());
-    return tui_terminal_end(&screen->terminal, &frame, err);
-}
-
-enum status shows_remote_say(str line, struct error *err) {
-    struct ui_screen screen = {0};
-    if (ui_screen_open(&screen, err) != status_ok) {
-        return status_failed;
-    }
-    enum status st = ui_line(&screen, line, err);
-    if (st == status_ok) {
-        shows_remote_ready_drawn(nullptr);
-    }
-    ui_screen_close(&screen);
-    return st;
-}
-
-enum status shows_remote_rest(bool *again, struct error *err) {
-    *again = false;
-    struct ui_screen screen = {0};
-    if (ui_screen_open(&screen, err) != status_ok) {
-        return status_failed;
-    }
-    enum status st = status_ok;
-    for (bool done = false; st == status_ok && !done;) {
-        st = ui_line(&screen, STR("ix is moving to a new build. Enter chooses an instance, q quits."), err);
-        struct tui_event event;
-        if (st != status_ok || (st = tui_event_read(&event, err)) != status_ok) {
-            break;
-        }
-        bool pressed = event.kind == tui_event_key && event.key.kind == tui_key_press;
-        *again = pressed && event.key.code.key == tui_key_enter;
-        done = *again || (pressed && ui_is_quit(&event.key));
-        tui_event_drop(&event);
-    }
-    ui_screen_close(&screen);
-    return st;
-}
-
 // What the palette asked for.
-enum ui_palette : uint8_t { ui_palette_go_on, ui_palette_next, ui_palette_switch, ui_palette_quit };
+enum ui_palette : uint8_t { ui_palette_go_on, ui_palette_next, ui_palette_quit };
 
 // The palette, with the terminal given up while it is open; *code and *selected what to do next.
 STATUS static enum status ui_palette(struct ui_run_state *r, struct ui_screen *screen, struct tui_key_code *code,
@@ -801,8 +753,6 @@ STATUS static enum status ui_palette(struct ui_run_state *r, struct ui_screen *s
         *next = ui_palette_next;
     } else if (picked != shows_remote_picked_one) {
         *next = ui_palette_next;
-    } else if (str_eq(a, STR("switch"))) {
-        *next = ui_palette_switch;
     } else if (str_eq(a, STR("quit"))) {
         *next = ui_palette_quit;
     } else if (str_eq(a, STR("visualizer"))) {
@@ -877,7 +827,7 @@ static void ui_act(struct ui_run_state *r, struct tui_key_code code, struct show
     } else {
         struct buf label = SHOWS_REMOTE_BUF;
         shows_remote_command_label(&command, &label);
-        SHOWS_REMOTE_INFO("not-sent", SHOWS_REMOTE_F("target", r->target), SHOWS_REMOTE_F("command", buf_str(&label)),
+        SHOWS_REMOTE_INFO("not-sent", SHOWS_REMOTE_F("command", buf_str(&label)),
                           SHOWS_REMOTE_F("connected", m->connected ? STR("true") : STR("false")),
                           SHOWS_REMOTE_F("waiting", m->has_pending ? STR("true") : STR("false")),
                           SHOWS_REMOTE_F("phase", shows_remote_text(shows_remote_get(ui_status(m), "phase"))));
@@ -886,9 +836,8 @@ static void ui_act(struct ui_run_state *r, struct tui_key_code code, struct show
     shows_control_command_drop(&command);
 }
 
-// One turn of the loop; *done true when the remote ends, *again true to choose another instance.
-STATUS static enum status ui_turn(struct ui_run_state *r, struct ui_screen *screen, bool *done, bool *again,
-                                  struct error *err) {
+// One turn of the loop; *done true when the remote ends.
+STATUS static enum status ui_turn(struct ui_run_state *r, struct ui_screen *screen, bool *done, struct error *err) {
     ui_drain(r);
     struct shows_remote_model *m = &r->model;
     uint64_t now = ui_now();
@@ -901,8 +850,7 @@ STATUS static enum status ui_turn(struct ui_run_state *r, struct ui_screen *scre
     if (r->session != nullptr) {
         ui_request_preview(m, r->session);
     }
-    if (shows_remote_show(&screen->terminal, m, r->local ? STR("this PC") : r->target, shows_remote_ready_drawn,
-                          nullptr, err) != status_ok) {
+    if (shows_remote_show(&screen->terminal, m, shows_remote_ready_drawn, nullptr, err) != status_ok) {
         return status_failed;
     }
     bool ready = false;
@@ -939,9 +887,8 @@ STATUS static enum status ui_turn(struct ui_run_state *r, struct ui_screen *scre
         if (ui_palette(r, screen, &code, &selected, &has_selected, &next, err) != status_ok) {
             return status_failed;
         }
-        if (next == ui_palette_switch || next == ui_palette_quit) {
+        if (next == ui_palette_quit) {
             *done = true;
-            *again = next == ui_palette_switch;
             return status_ok;
         }
         if (next == ui_palette_next) {
@@ -955,33 +902,22 @@ STATUS static enum status ui_turn(struct ui_run_state *r, struct ui_screen *scre
     return status_ok;
 }
 
-enum status shows_remote_ui_run(struct shows_remote_session *session, str target, bool local,
-                                const struct shows_remote_resume *resume, bool *again, struct error *err) {
-    *again = false;
-    struct ui_run_state r = {.session = session, .target = target, .local = local, .saving = resume->saving};
-    struct shows_control_command watch = shows_remote_command(SHOWS_CONTROL_WATCH, 0, STR(""));
-    uint64_t id;
-    enum status st = shows_remote_session_send(session, &watch, &id, err);
-    shows_control_command_drop(&watch);
-    if (st != status_ok) {
-        ui_drop_connection(&r);
-        return status_failed;
-    }
-    ui_model_for(&r, id, resume->video);
+enum status shows_remote_ui_run(const struct shows_remote_resume *resume, struct error *err) {
+    struct ui_run_state r = {.saving = resume->saving};
+    // The remote opens on this PC's Shows, or Disconnected until Shows is open here and r is pressed.
+    ui_model_for(&r, 0, resume->video);
+    ui_connect(&r);
     buf_put(&r.model.wanted_show, resume->show);
-    r.started = ui_now();
-    r.last_activity = ui_now();
     struct ui_screen screen = {0};
-    st = ui_screen_open(&screen, err);
+    enum status st = ui_screen_open(&screen, err);
     bool done = false;
     while (st == status_ok && !done) {
-        st = ui_turn(&r, &screen, &done, again, err);
+        st = ui_turn(&r, &screen, &done, err);
         // A stopping spot: what the turn changed is saved (nothing is written when nothing did).
         ui_save(&r, true);
     }
-    // Quit by the person: the save doesn't bring the remote back. Switching instances, it stays
-    // open in the picker (remote.c); a failure keeps it for a restart.
-    ui_save(&r, !(st == status_ok && done && !*again));
+    // Quit by the person: the save doesn't bring the remote back. A failure keeps it for a restart.
+    ui_save(&r, !(st == status_ok && done));
     ui_screen_close(&screen);
     ui_drop_connection(&r);
     shows_remote_model_drop(&r.model);

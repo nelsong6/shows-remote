@@ -1,8 +1,7 @@
 // The remote's save (saved.c, ORD-701): ix/save's kit (every field, save → restore → save the same
-// bytes, every kept save restored), restores that never fail (a target that isn't a computer's
-// name, a show gone from the round), and the checkpoint: written only after a change, read back by
-// --restore, and saying to entry whether a remote was open. Nothing here logs: the log isn't
-// opened in a unit test.
+// bytes, every kept save restored), restores that never fail (a show gone from the round), and the
+// checkpoint: written only after a change, read back by --restore, and saying to entry whether a
+// remote was open. Nothing here logs: the log isn't opened in a unit test.
 #include "../src/internal.h"
 
 #include <test_harness.h>
@@ -14,10 +13,9 @@
 
 TEST(the_kit_on_the_remotes_save) {
     // Together they set every field away from its default.
-    struct shows_remote_save one = {.open = true, .target = STR("upstairspc"), .video = true, .show = STR("s-42")};
-    struct shows_remote_save two = {.local = true};
-    const void *samples[] = {&one, &two};
-    struct save_kit kit = {&shows_remote_save_desc, shows_remote_save_declaration, samples, 2, nullptr, nullptr};
+    struct shows_remote_save one = {.open = true, .video = true, .show = STR("s-42")};
+    const void *samples[] = {&one};
+    struct save_kit kit = {&shows_remote_save_desc, shows_remote_save_declaration, samples, 1, nullptr, nullptr};
     struct error err;
     if (save_kit_check(&kit, &err) != status_ok) {
         FAIL("the kit: %s", err.text);
@@ -25,34 +23,18 @@ TEST(the_kit_on_the_remotes_save) {
 }
 
 TEST(a_restore_takes_everything_and_never_fails) {
-    struct shows_remote_save s = {.open = true, .target = STR("upstairspc"), .video = true, .show = STR("s-42")};
+    struct shows_remote_save s = {.open = true, .video = true, .show = STR("s-42")};
     struct shows_remote_now now;
     shows_remote_save_restore(&s, &now);
-    EXPECT(now.open && !now.local && now.video);
-    EXPECT_STR_EQ(now.target, STR("upstairspc"));
+    EXPECT(now.open && now.video);
     EXPECT_STR_EQ(now.show, STR("s-42"));
     struct shows_remote_save again;
     shows_remote_save_fill(&again, &now);
     EXPECT(lang_equal(&shows_remote_save_desc, &s, &again));
 
-    // This PC's Shows is saved as local, never by a name, and comes back as local.
-    now = (struct shows_remote_now){.open = true, .target = STR("local"), .local = true};
-    shows_remote_save_fill(&again, &now);
-    EXPECT(again.local);
-    EXPECT_EQ(again.target.len, 0U);
-    shows_remote_save_restore(&again, &now);
-    EXPECT(now.local);
-    EXPECT_STR_EQ(now.target, STR("local"));
-
-    // A target that isn't a computer's name, or none: the instance picker.
-    s = (struct shows_remote_save){.open = true, .target = STR("not a host!")};
-    shows_remote_save_restore(&s, &now);
-    EXPECT(now.open);
-    EXPECT_EQ(now.target.len, 0U);
     s = (struct shows_remote_save){0};
     shows_remote_save_restore(&s, &now);
-    EXPECT(!now.open && !now.local && !now.video);
-    EXPECT_EQ(now.target.len, 0U);
+    EXPECT(!now.open && !now.video);
     EXPECT_EQ(now.show.len, 0U);
 }
 
@@ -131,8 +113,8 @@ TEST(the_checkpoint) {
     EXPECT(shows_remote_saving_open(buf_str(&path), true, &second, &now, &restored, &err) == status_failed);
     shows_remote_saving_close(&second);
 
-    // A remote on another PC's video, with a show selected.
-    struct shows_remote_now shown = {.open = true, .target = STR("upstairspc"), .video = true, .show = STR("s-42")};
+    // A remote on the video, with a show selected.
+    struct shows_remote_now shown = {.open = true, .video = true, .show = STR("s-42")};
     shows_remote_saving_write(&saving, &shown);
     EXPECT(saving.written);
     // Nothing changed: nothing is written.
@@ -149,8 +131,7 @@ TEST(the_checkpoint) {
     CHECK(shows_remote_saved_open(buf_str(&path), &open, &err) == status_ok);
     EXPECT(open);
     CHECK(shows_remote_saving_open(buf_str(&path), true, &saving, &now, &restored, &err) == status_ok);
-    EXPECT(restored && now.open && now.video && !now.local);
-    EXPECT_STR_EQ(now.target, STR("upstairspc"));
+    EXPECT(restored && now.open && now.video);
     EXPECT_STR_EQ(now.show, STR("s-42"));
 
     // Quit by the person: not started again.

@@ -1,24 +1,22 @@
 // The remote as its command line asks: shows-remote's main, and the shows-remote role of the
-// world. A command (status, play, ...) runs once against a target and prints what came back; no
-// command opens the full-screen remote, choosing an instance first when no target is given.
+// world. A command (status, play, ...) runs once against this PC's Shows and prints what came back;
+// no command opens the full-screen remote. Another PC's player is not reached (SES-1020).
 #include "internal.h"
 
 #include <one_copy.h>
 #include <stdio.h>
 
 #define SHOWS_REMOTE_AFTER_HELP                                                                                      \
-    "Examples:\n  shows-remote\n  shows-remote upstairspc play\n  shows-remote upstairspc play \"The Simpsons\"\n  " \
-    "shows-remote upstairspc status --json\n\nNo arguments opens the instance picker. The target must already have " \
-    "Shows open."
+    "Examples:\n  shows-remote\n  shows-remote play\n  shows-remote play \"The Simpsons\"\n  "                        \
+    "shows-remote status --json\n\nNo arguments opens the remote. Shows must already be open on this PC. Another "    \
+    "PC's player can't be driven from here: run shows-remote on that PC."
 
 struct remote_values {
-    str target;
     str show;
     str name;
     double seconds;
     double level;
     bool json;
-    bool local;
     bool restore;
 };
 
@@ -54,8 +52,8 @@ static const struct decl_arg remote_volume_args[] = {
 
 static const struct decl_command remote_actions[] = {
     {.name = "preview", .about = "Capture one ASCII video frame without changing playback", .id = remote_preview},
-    {.name = "status", .about = "Show the target's current playback state", .id = remote_status},
-    {.name = "queue", .about = "List the target's current round and show IDs", .id = remote_queue},
+    {.name = "status", .about = "Show the current playback state", .id = remote_status},
+    {.name = "queue", .about = "List the current round and show IDs", .id = remote_queue},
     {.name = "play",
      .about = "Resume playback, or navigate to a show in the current round",
      .args = remote_play_args,
@@ -80,11 +78,8 @@ static const struct decl_command remote_actions[] = {
 };
 
 static const struct decl_arg remote_args[] = {
-    {.kind = decl_arg_str, .value_name = "TARGET", .flags = DECL_OPTIONAL, .offset = offsetof(struct remote_values, target)},
     {.kind = decl_arg_switch, .long_name = "json", .help = "Print the result as JSON (requires a command)",
      .flags = DECL_GLOBAL, .offset = offsetof(struct remote_values, json)},
-    {.kind = decl_arg_switch, .long_name = "local", .help = "Control Shows on this PC",
-     .offset = offsetof(struct remote_values, local)},
     {.kind = decl_arg_switch, .long_name = "restore",
      .help = "Open the remote as its save left it, after a release or a crash",
      .offset = offsetof(struct remote_values, restore)},
@@ -143,8 +138,8 @@ STATUS static enum status remote_preview_text(str result, struct buf *out, struc
     return st;
 }
 
-STATUS static enum status remote_print(const struct shows_remote_io *io, bool json, bool local, str target,
-                                       enum shows_control_action action, str result, struct error *err) {
+STATUS static enum status remote_print(const struct shows_remote_io *io, bool json, enum shows_control_action action,
+                                       str result, struct error *err) {
     struct shows_remote_json j;
     if (shows_remote_json_parse(result, &j, err) != status_ok) {
         return status_failed;
@@ -158,7 +153,7 @@ STATUS static enum status remote_print(const struct shows_remote_io *io, bool js
         shows_remote_json_write(value, &w);
         buf_put_byte(&out, '\n');
     } else {
-        buf_put(&out, local ? STR("Local Shows") : target);
+        buf_put(&out, STR("Local Shows"));
         buf_put_byte(&out, '\n');
         if (action == SHOWS_CONTROL_STATUS) {
             remote_status_text(value, &out);
@@ -186,65 +181,15 @@ STATUS static enum status remote_print(const struct shows_remote_io *io, bool js
 
 // ---- the two ways to run
 
-// The instance picker in the save: the remote is open, choosing.
-static void remote_save_choosing(struct shows_remote_saving *saving, bool open) {
-    shows_remote_saving_write(saving, &(struct shows_remote_now){.open = open, .target = STR("")});
-}
-
-STATUS static enum status remote_interactive_loop(const struct remote_values *v, struct shows_remote_saving *saving,
-                                             const struct shows_remote_now *restored, struct error *err) {
-    // A target on the command line stands; else a restore's, else the picker.
-    bool given = v->target.ptr != nullptr || v->local;
-    bool saved = !given && restored != nullptr && restored->target.len > 0;
-    struct shows_remote_target target = {.host = SHOWS_REMOTE_BUF,
-                                         .local = given ? v->local : saved && restored->local};
-    bool has_target = given || saved;
-    buf_put(&target.host, v->target.ptr != nullptr ? v->target : saved ? restored->target : STR("local"));
-    // The view and the show a restore brings back, on its first instance only.
+STATUS static enum status remote_interactive_open(struct shows_remote_saving *saving,
+                                                  const struct shows_remote_now *restored, struct error *err) {
+    // The view and the show a restore brings back.
     struct shows_remote_resume resume = {.saving = saving};
     if (restored != nullptr) {
         resume.video = restored->video;
         resume.show = restored->show;
     }
-    for (;;) {
-        if (!has_target) {
-            buf_drop(&target.host);
-            remote_save_choosing(saving, true);
-            bool chosen;
-            if (shows_remote_choose(&target, &chosen, err) != status_ok) {
-                return status_failed;
-            }
-            if (!chosen) {
-                // The picker cancelled: quit by the person.
-                remote_save_choosing(saving, false);
-                return status_ok;
-            }
-        }
-        has_target = false;
-        struct shows_remote_session *session;
-        if (shows_remote_session_connect(buf_str(&target.host), target.local, &session, err) != status_ok) {
-            if (saved) {
-                // The PC the save names can't be reached now: the picker, never a failed restore.
-                SHOWS_REMOTE_WARN("restore-unreachable", SHOWS_REMOTE_F("target", buf_str(&target.host)),
-                                  SHOWS_REMOTE_F("error", error_text(err)));
-                saved = false;
-                resume.video = false;
-                resume.show = STR("");
-                continue;
-            }
-            buf_drop(&target.host);
-            return status_failed;
-        }
-        saved = false;
-        bool again;
-        enum status st = shows_remote_ui_run(session, buf_str(&target.host), target.local, &resume, &again, err);
-        resume.video = false;
-        resume.show = STR("");
-        if (st != status_ok || !again) {
-            buf_drop(&target.host);
-            return st;
-        }
-    }
+    return shows_remote_ui_run(&resume, err);
 }
 
 STATUS static enum status remote_interactive_held(const struct remote_values *v, struct error *err);
@@ -299,12 +244,12 @@ STATUS static enum status remote_interactive_held(const struct remote_values *v,
     if (!saving_open) {
         SHOWS_REMOTE_WARN("no-save-this-run", SHOWS_REMOTE_F("error", error_text(&save_err)));
     }
-    st = remote_interactive_loop(v, saving_open ? &saving : nullptr, has_restored ? &restored : nullptr, err);
+    st = remote_interactive_open(saving_open ? &saving : nullptr, has_restored ? &restored : nullptr, err);
     shows_remote_saving_close(&saving);
     return st;
 }
 
-// The command the action names, its show resolved through the target's status.
+// The command the action names, its show resolved through the player's status.
 STATUS static enum status remote_command(struct shows_remote_session *session, int id, const struct remote_values *v,
                                          struct shows_control_command *out, struct error *err) {
     static const enum shows_control_action plain[] = {
@@ -337,14 +282,8 @@ STATUS static enum status remote_command(struct shows_remote_session *session, i
 
 STATUS static enum status remote_command_run(const struct shows_remote_io *io, int id, const struct remote_values *v,
                                              struct error *err) {
-    str target = v->target.ptr != nullptr ? v->target : v->local ? STR("local") : STR("");
-    if (v->target.ptr == nullptr && !v->local) {
-        error_set(err, "Commands require a target: shows-remote <computer> status. Run shows-remote with no "
-                       "arguments to choose an instance.");
-        return status_failed;
-    }
     struct shows_remote_session *session;
-    if (shows_remote_session_connect(target, v->local, &session, err) != status_ok) {
+    if (shows_remote_session_connect(&session, err) != status_ok) {
         return status_failed;
     }
     struct shows_control_command command;
@@ -356,7 +295,7 @@ STATUS static enum status remote_command_run(const struct shows_remote_io *io, i
             st = shows_remote_session_call(session, &command, &result, err);
         }
         if (st == status_ok) {
-            st = remote_print(io, v->json, v->local, target, command.action, buf_str(&result), err);
+            st = remote_print(io, v->json, command.action, buf_str(&result), err);
         }
         buf_drop(&result);
         shows_control_command_drop(&command);
@@ -370,9 +309,7 @@ STATUS static enum status remote_run(const struct shows_remote_io *io, int id, c
     shows_remote_log_open(STR("client"));
     bool interactive = id == remote_interactive;
     SHOWS_REMOTE_INFO("start", SHOWS_REMOTE_F("version", buildinfo_version()),
-                      SHOWS_REMOTE_F("mode", interactive ? STR("interactive") : STR("command")),
-                      SHOWS_REMOTE_F("target", v->target.ptr != nullptr ? v->target : STR("-")),
-                      SHOWS_REMOTE_F("local", v->local ? STR("true") : STR("false")));
+                      SHOWS_REMOTE_F("mode", interactive ? STR("interactive") : STR("command")));
     if (interactive && (v->json || !io->terminal)) {
         error_set(err,
                   "The interactive remote needs a terminal. Use a command such as status --json for scripts.");
@@ -387,7 +324,7 @@ int shows_remote_run_with(const str *args, size_t count, const struct shows_remo
     (void)snprintf(version, sizeof version, "%.*s", (int)release.len, release.ptr);
     const struct decl_command command = {
         .name = "shows-remote",
-        .about = "Control a running Shows desktop on this PC or another home PC.",
+        .about = "Control the running Shows desktop on this PC.",
         .version = version,
         .style = decl_style_gnu,
         .args = remote_args,
@@ -416,7 +353,6 @@ int shows_remote_run_with(const str *args, size_t count, const struct shows_remo
     int id = parsed.command->id;
     decl_parsed_drop(&parsed);
     enum status st = remote_run(io, id, &v, &err);
-    shows_remote_token_finish();
     shows_remote_ready_finish();
     if (st == status_ok) {
         shows_remote_log(logline_level_info, STR("exit"), nullptr, 0);

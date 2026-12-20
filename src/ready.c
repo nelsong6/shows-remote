@@ -1,8 +1,7 @@
 // Telling the world this copy of the remote is up: a move counts a new copy moved only once it is
 // up (kb ordos-move-moved-means-running), and up is the moment the remote's interface is first on
-// the terminal: the instance search's first line, or the remote's first frame when a target was
-// given. Never earlier, never on a timer. The telling's thread is joined at the run's end; the
-// Rust let it go.
+// the terminal: its first frame, connected or not. Never earlier, never on a timer. The telling's
+// thread is joined at the run's end; the Rust let it go.
 #include "internal.h"
 
 static atomic_bool ready_told;

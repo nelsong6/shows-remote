@@ -1,6 +1,5 @@
 // shows-remote's own parts, shared by its files and its tests: JSON values, the app log, the
-// connection to a player, the sign-in, the pickers, readiness, discovery, the info panel and the
-// terminal UI.
+// connection to this PC's player, the pickers, readiness, the info panel and the terminal UI.
 #ifndef SHOWS_REMOTE_INTERNAL_H
 #define SHOWS_REMOTE_INTERNAL_H
 
@@ -10,7 +9,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <authclient.h>
 #include <base.h>
 #include <base/utf8.h>
 #include <buildinfo.h>
@@ -108,7 +106,6 @@ void shows_remote_capped(str text, struct buf *out);
 // How long a command waits for its answer.
 enum : uint64_t { SHOWS_REMOTE_REQUEST_TIMEOUT_MS = 12000 };
 
-bool shows_remote_valid_host(str host);
 // The playback fields worth a line when they change, appended to out: never the clock.
 void shows_remote_playback_state(yyjson_val *status, struct buf *out);
 // What a reply came back as, never its body, appended to out.
@@ -121,13 +118,12 @@ struct shows_control_command shows_remote_command(enum shows_control_action acti
 
 // Logs what came back for each request; a preview only when its outcome changes.
 struct shows_remote_replies {
-    struct buf target;
     struct buf preview_error;
     bool has_preview;
     bool preview_ok;
 };
 
-void shows_remote_replies_init(struct shows_remote_replies *r, str target);
+void shows_remote_replies_init(struct shows_remote_replies *r);
 void shows_remote_replies_drop(struct shows_remote_replies *r);
 // Whether a preview's outcome (ok, or the error's text) differs from the last one.
 bool shows_remote_preview_changed(struct shows_remote_replies *r, bool ok, str error);
@@ -135,12 +131,11 @@ bool shows_remote_preview_changed(struct shows_remote_replies *r, bool ok, str e
 void shows_remote_replies_logged(struct shows_remote_replies *r, uint64_t id, const struct shows_control_command *c,
                                  uint64_t began_ms, bool ok, str text);
 
-// One connection to a player: a worker runs commands in order, and a second thread follows the
+// One connection to this PC's player: a worker runs commands in order, and a second thread follows the
 // player's status stream once something asks to watch. Its frames reach events.
 struct shows_remote_session;
 
-STATUS enum status shows_remote_session_connect(str host, bool local, struct shows_remote_session **out,
-                                                struct error *err);
+STATUS enum status shows_remote_session_connect(struct shows_remote_session **out, struct error *err);
 // Sends a command; its id in *id.
 STATUS enum status shows_remote_session_send(struct shows_remote_session *s, const struct shows_control_command *c,
                                              uint64_t *id, struct error *err);
@@ -152,48 +147,6 @@ STATUS enum status shows_remote_session_call(struct shows_remote_session *s, con
 // Ends the session: its requests are cancelled, its threads joined, and nothing more is logged
 // but "closed".
 void shows_remote_session_close(struct shows_remote_session *s);
-
-// ---- the sign-in (token.c)
-
-// A token and when it runs out (Unix seconds), held for a process's requests.
-struct shows_remote_held {
-    struct platform_mutex lock;
-    struct buf token;
-    uint64_t expires;
-    bool has;
-    atomic_bool renewing;
-    struct platform_thread *renewal;
-};
-
-typedef enum status shows_remote_sign_in_fn(void *ctx, struct buf *token, uint64_t *expires, struct error *err);
-
-void shows_remote_held_init(struct shows_remote_held *h);
-// Joins a renewal under way and gives everything back.
-void shows_remote_held_drop(struct shows_remote_held *h);
-void shows_remote_held_set(struct shows_remote_held *h, str token, uint64_t expires);
-// The held token while it has time left, else a new one from sign_in, appended to out.
-STATUS enum status shows_remote_token_current(struct shows_remote_held *h, shows_remote_sign_in_fn *sign_in,
-                                              void *ctx, struct buf *out, struct error *err);
-// Starts fetching the next token on a thread of its own when the held one is near its end and
-// none is being fetched; true when it started one.
-bool shows_remote_token_renewed_ahead(struct shows_remote_held *h, shows_remote_sign_in_fn *sign_in, void *ctx);
-// Waits for a renewal under way.
-void shows_remote_token_join(struct shows_remote_held *h);
-// A home token's answer (ix/auth-client's st, c and e) as the token and its expiry, or the failure
-// said for the remote.
-STATUS enum status shows_remote_token_signed(enum status st, const struct authclient_credentials *c,
-                                             const struct authclient_error *e, struct buf *token, uint64_t *expires,
-                                             struct error *err);
-// The OpenBao token for audience shows, as this machine (authclient_home_token).
-STATUS enum status shows_remote_token_requested(void *ctx, struct buf *token, uint64_t *expires, struct error *err);
-// The sign-in the process's token takes: shows_remote_token_requested, or a test's own.
-extern shows_remote_sign_in_fn *shows_remote_sign_in;
-// The process's one token, for every connection to another PC (shows-control's token source).
-STATUS enum status shows_remote_token_source(void *ctx, struct buf *token, struct error *err);
-// Called on each status frame, so an open remote always has a token ready.
-void shows_remote_token_renew_ahead(void);
-// Waits for a renewal under way and forgets the token: the run's end.
-void shows_remote_token_finish(void);
 
 // ---- the pickers (picker.c)
 
@@ -243,27 +196,6 @@ void shows_remote_ready_drawn(void *ctx);
 // Waits for the telling: the run's end.
 void shows_remote_ready_finish(void);
 
-// ---- discovery (discovery.c)
-
-struct shows_remote_target {
-    struct buf host;
-    bool local;
-};
-
-struct shows_remote_targets {
-    struct shows_remote_target *items;
-    size_t len;
-    size_t cap;
-};
-
-void shows_remote_targets_drop(struct shows_remote_targets *t);
-// The house's PCs (house_pcs.h), by name, each marked local when its Windows name is computer.
-void shows_remote_targets_from(str computer, struct shows_remote_targets *out);
-// Why a PC can't be controlled, in a person's words.
-str shows_remote_unavailable(str error);
-// The instance picker: *chosen false when he quit; the target in out (its host the caller's).
-STATUS enum status shows_remote_choose(struct shows_remote_target *out, bool *chosen, struct error *err);
-
 // ---- the info panel (info.c)
 
 // The panel's text: buildinfo's lines and the log's.
@@ -272,15 +204,8 @@ void shows_remote_info_text(struct buf *out);
 
 // ---- the terminal UI (ui.c)
 
-// One line on the remote's screen, left there while a picker comes over it; this copy is then up (ready.c).
-STATUS enum status shows_remote_say(str line, struct error *err);
-// The remote while no picker may be up, since ix moves to a new build: one line, waiting for a key, which is the
-// remote's stopping spot. The new build starts it again. If ix stays, *again says he chooses on, or quits.
-STATUS enum status shows_remote_rest(bool *again, struct error *err);
-
 // What the remote shows and knows.
 struct shows_remote_model {
-    struct buf target;
     struct buf notice;
     struct buf preview_error;
     struct buf info;
@@ -317,12 +242,12 @@ size_t shows_remote_model_round_len(const struct shows_remote_model *m);
 bool shows_remote_model_control(const struct shows_remote_model *m, struct tui_key_code key,
                                 struct shows_control_command *out);
 // Draws the remote into the frame.
-void shows_remote_draw(struct tui_frame *f, const struct shows_remote_model *m, str target);
+void shows_remote_draw(struct tui_frame *f, const struct shows_remote_model *m);
 // The palette's choices, and the command a palette action sends (or false).
 void shows_remote_palette_choices(const struct shows_remote_model *m, struct shows_remote_choices *out);
 bool shows_remote_palette_command(const struct shows_remote_model *m, str action, struct shows_control_command *out);
 // Draws one frame on the terminal, then says so through drawn.
-STATUS enum status shows_remote_show(struct tui_terminal *t, const struct shows_remote_model *m, str target,
+STATUS enum status shows_remote_show(struct tui_terminal *t, const struct shows_remote_model *m,
                                      void (*drawn)(void *ctx), void *ctx, struct error *err);
 // What the remote comes back to after a release or a crash (saved.c), and where it saves.
 struct shows_remote_saving;
@@ -331,16 +256,15 @@ struct shows_remote_resume {
     bool video;                         // the ASCII video, not the round
     str show;                           // the show to select at the first status; "" where the player is
 };
-// The remote on a session it takes; *again true to return to instance selection. It saves after
-// each turn that changed what the save holds, and as it ends.
-STATUS enum status shows_remote_ui_run(struct shows_remote_session *session, str target, bool local,
-                                       const struct shows_remote_resume *resume, bool *again, struct error *err);
+// The remote on this PC's Shows: connected, or Disconnected saying why until r reaches it. It saves
+// after each turn that changed what the save holds, and as it ends.
+STATUS enum status shows_remote_ui_run(const struct shows_remote_resume *resume, struct error *err);
 
 // ---- the save (saved.c, ORD-701, kb c-world-app-save-in-the-language)
 //
 // Declared in gen/save/ and kept by ix/save: written at a stopping spot after a change, and only when
 // it differs from the last, never on a timer; read by --restore after a release or a crash. Nothing
-// in it names this PC, and a restore never fails on it (house world §0.2).
+// in it names a PC, and a restore never fails on it (house world §0.2).
 
 // Its name in the world's saves folder.
 #define SHOWS_REMOTE_SAVE_APP "shows-remote"
@@ -350,9 +274,7 @@ struct shows_remote_save;
 
 // The remote as its save holds it.
 struct shows_remote_now {
-    bool open;  // not quit by the person: a release or a crash brings it back
-    str target; // the PC controlled ("local" for this PC's); "" the instance picker
-    bool local;
+    bool open; // not quit by the person: a release or a crash brings it back
     bool video;
     str show; // the show selected in the round; "" where the player is
 };
@@ -367,10 +289,9 @@ struct shows_remote_saving {
     bool failed; // said once in the log
 };
 
-// s from now, its strings borrowed. This PC's Shows is saved as local, never by its name.
+// s from now, its strings borrowed.
 void shows_remote_save_fill(struct shows_remote_save *s, const struct shows_remote_now *now);
-// Takes into now what s holds, borrowing its strings: local is the target "local", and a target
-// that isn't a computer's name is the instance picker ("").
+// Takes into now what s holds, borrowing its strings.
 void shows_remote_save_restore(const struct shows_remote_save *s, struct shows_remote_now *now);
 // Opens the save (in the saves folder, or at path when it isn't empty) and, with restore, takes it
 // into *now and sets *restored; a save that can't be read is logged and the remote opens as

@@ -1,16 +1,18 @@
 # shows-remote
 
 Control an already running Shows player from a terminal. This repository owns
-the terminal UI, fzt instance picker and palette, CLI, builds and releases. The [Shows desktop](https://forgejo.romaine.life/ix/shows) owns
+the terminal UI and its palette, CLI, builds and releases. The [Shows desktop](https://forgejo.romaine.life/ix/shows) owns
 playback, video capture and the authoritative NAS database.
 
 Run `shows-remote`, or **apps → shows remote** in the at menu. `/` opens commands;
 `v` switches between the playlist and live ASCII video. Quitting leaves the TV
 running. See [usage](docs/usage.md) and the [client contract](docs/remote-control.md).
 
-It reaches another PC's player directly on port 45832, signing in with a token OpenBao
-signs for this PC, so the target needs only the player. No player, libmpv, database,
-shell wrapper or NAS media is part of this package.
+It drives the player on this PC alone, on loopback. **Another PC's player can no longer be
+driven from here** (SES-1020; kb `absorbed-systems-during-genesis`: ix reaches no outside
+system): ix/shows-control's `remote` door to a player's network port 45832 and the OpenBao token
+it took (`src/token.c`) are gone, and with them the instance picker. Run the remote on that PC.
+No player, libmpv, database, shell wrapper or NAS media is part of this package.
 
 In C (ported from Rust in ORD-239), it is the world's `shows-remote` role
 (`shows_remote_run`); `src/main.c` runs it as its own program for this repo's tests.
@@ -18,10 +20,8 @@ In C (ported from Rust in ORD-239), it is the world's `shows-remote` role
 | File | What it is |
 | --- | --- |
 | `src/remote.c` | The command line (ix/decl), one-shot commands and their output, the interactive run |
-| `src/transport.c` | One connection to a player (ix/shows-control): a worker runs commands in order, a watcher follows the status stream; what the log records about replies |
-| `src/token.c` | The sign-in for another PC: an OpenBao home token for audience `shows` through ix/auth-client (what `romaine-auth home-token` asks), and its renewal |
-| `src/discovery.c` | The instance picker: the house's PCs (ix/house), every PC probed at once |
-| `src/picker.c` | The world's pickers (ix/language's PickerOpen), drawn by fzt-automate over this pane |
+| `src/transport.c` | One connection to this PC's player (ix/shows-control): a worker runs commands in order, a watcher follows the status stream; what the log records about replies |
+| `src/picker.c` | The palette, a world's picker (ix/language's PickerOpen), drawn by fzt-automate over this pane |
 | `src/ui.c` | The full-screen remote on ix/tui, its palette and the info panel |
 | `src/saved.c` | The remote's save (ix/save, declared in `gen/save/`): restored by `--restore`, written after each change, asked by entry |
 | `src/ready.c` | Telling the world this copy is up, once its interface is on the terminal |
@@ -31,22 +31,19 @@ In C (ported from Rust in ORD-239), it is the world's `shows-remote` role
 
 The full-screen remote declares its save in the language (`gen/save/save.proto`, kb
 c-world-app-save-in-the-language), and ix/save keeps it as `shows-remote.save` in the world's saves
-folder: whether a remote was open, the PC it controls (`local` for this PC's Shows, empty in the
-instance picker), the ASCII video or the round, and the show selected in the round by its ID.
+folder: whether a remote was open, the ASCII video or the round, and the show selected in the round
+by its ID.
 Playback is the player's and is never in it. The connection to the player isn't kept: it is
 dialed again.
 
 The remote writes it after each turn that changed it (a key, a palette choice, a new round), and
-as it ends; never on a timer. Quitting (q, Esc, Ctrl+C, the palette's quit, or cancelling the
-picker) clears "open". A release, a crash or a failure keeps it, and the next start then brings the
-remote back (`--restore` does so in any case). As ix moves to a new build it closes the picker, which is
-no quitting: the remote waits on one line, and the new build starts it again in its tab. A
-target on the command line wins over the saved one. The save is opened once this copy holds the
-one-copy lock.
+as it ends; never on a timer. Quitting (q, Esc, Ctrl+C or the palette's quit) clears "open". A
+release, a crash or a failure keeps it, and the next start then brings the remote back
+(`--restore` does so in any case). The save is opened once this copy holds the one-copy lock.
 
-Nothing in it names this PC (house world §0.2), and a restore never fails on it:
+It names no PC (house world §0.2), and a restore never fails on it:
 
-- a PC that can't be reached, or a target that isn't a computer's name, opens the instance picker;
+- Shows not open on this PC opens the remote Disconnected, saying why, where `r` tries again;
 - a show gone from the round leaves the selection where the player is;
 - a save that can't be read is logged, and the remote opens as launched.
 
@@ -58,7 +55,7 @@ ix/builder builds it and its tests, under ASan and UBSan. In an ix/ix checkout (
 
 ```powershell
 bootstrap test ix/shows-remote=<this checkout>
-.\out\debug\bin\ix.shows-remote.exe upstairspc status --json
+.\out\debug\bin\ix.shows-remote.exe status --json
 ```
 
 The libraries it uses are listed in `uses`. Protocol changes are checked against the desktop's

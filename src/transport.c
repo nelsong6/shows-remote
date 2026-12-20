@@ -1,4 +1,4 @@
-// One connection to a player: a worker thread runs commands in order, and a second thread follows
+// One connection to this PC's player: a worker thread runs commands in order, and a second thread follows
 // the player's status stream once something asks to watch. What comes back reaches the session's
 // events as frames. A closed session cancels its client's requests (shows-control's cancel) and
 // joins both threads; the Rust left them to end on their own.
@@ -9,20 +9,6 @@
 #include <stdatomic.h>
 
 #include <retry.h>
-
-bool shows_remote_valid_host(str host) {
-    if (host.len == 0 || host.len > 253) {
-        return false;
-    }
-    for (size_t i = 0; i < host.len; i++) {
-        char c = host.ptr[i];
-        bool alnum = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-        if (!alnum && (i == 0 || (c != '-' && c != '.'))) {
-            return false;
-        }
-    }
-    return true;
-}
 
 // A string's text, or "-".
 static str dash_text(yyjson_val *v) {
@@ -108,13 +94,11 @@ void shows_remote_command_copy(const struct shows_control_command *from, struct 
 
 // ---- Replies
 
-void shows_remote_replies_init(struct shows_remote_replies *r, str target) {
-    *r = (struct shows_remote_replies){.target = SHOWS_REMOTE_BUF, .preview_error = SHOWS_REMOTE_BUF};
-    buf_put(&r->target, target);
+void shows_remote_replies_init(struct shows_remote_replies *r) {
+    *r = (struct shows_remote_replies){.preview_error = SHOWS_REMOTE_BUF};
 }
 
 void shows_remote_replies_drop(struct shows_remote_replies *r) {
-    buf_drop(&r->target);
     buf_drop(&r->preview_error);
 }
 
@@ -147,13 +131,11 @@ void shows_remote_replies_logged(struct shows_remote_replies *r, uint64_t id, co
         } else {
             buf_put(&value, STR("accepted"));
         }
-        SHOWS_REMOTE_INFO("reply", SHOWS_REMOTE_F("target", buf_str(&r->target)),
-                          SHOWS_REMOTE_F("id", shows_remote_u64_text(id, id_text)),
+        SHOWS_REMOTE_INFO("reply", SHOWS_REMOTE_F("id", shows_remote_u64_text(id, id_text)),
                           SHOWS_REMOTE_F("command", buf_str(&label)), SHOWS_REMOTE_F("ms", ms),
                           SHOWS_REMOTE_F("result", buf_str(&value)));
     } else {
-        SHOWS_REMOTE_WARN("rejected", SHOWS_REMOTE_F("target", buf_str(&r->target)),
-                          SHOWS_REMOTE_F("id", shows_remote_u64_text(id, id_text)),
+        SHOWS_REMOTE_WARN("rejected", SHOWS_REMOTE_F("id", shows_remote_u64_text(id, id_text)),
                           SHOWS_REMOTE_F("command", buf_str(&label)), SHOWS_REMOTE_F("ms", ms),
                           SHOWS_REMOTE_F("error", text));
     }
@@ -179,7 +161,6 @@ struct waiting {
 
 struct shows_remote_session {
     struct shows_control_client client;
-    struct buf target;
     struct platform_mutex lock; // waiting
     struct waiting *waiting;
     size_t waiting_len, waiting_cap;
@@ -190,7 +171,6 @@ struct shows_remote_session {
     struct platform_thread *watcher; // the worker's, read once it is joined
     uint64_t next_id;
     atomic_bool closing;
-    bool local;
 };
 
 static void frame_send(struct shows_remote_session *s, enum shows_control_frame_kind kind, uint64_t id, bool ok,
@@ -254,9 +234,6 @@ STATUS static enum status watch_frame(void *ctx, const struct shows_control_fram
     (void)err;
     struct watch_state *w = ctx;
     struct shows_remote_session *s = w->session;
-    if (!s->local) {
-        shows_remote_token_renew_ahead();
-    }
     if (f->kind == SHOWS_CONTROL_FRAME_STATUS) {
         struct shows_remote_json j;
         struct error e;
@@ -264,8 +241,7 @@ STATUS static enum status watch_frame(void *ctx, const struct shows_control_fram
             struct buf now = SHOWS_REMOTE_BUF;
             shows_remote_playback_state(shows_remote_json_root(&j), &now);
             if (!str_eq(buf_str(&now), buf_str(&w->state))) {
-                SHOWS_REMOTE_INFO("status", SHOWS_REMOTE_F("target", buf_str(&s->target)),
-                                  SHOWS_REMOTE_F("state", buf_str(&now)));
+                SHOWS_REMOTE_INFO("status", SHOWS_REMOTE_F("state", buf_str(&now)));
                 buf_clear(&w->state);
                 buf_put(&w->state, buf_str(&now));
             }
@@ -282,8 +258,7 @@ static void watch_run(void *arg) {
     struct watch_state w = {.session = s, .state = SHOWS_REMOTE_BUF};
     struct error err;
     if (shows_control_watch(&s->client, watch_frame, &w, &err) != status_ok && !atomic_load(&s->closing)) {
-        SHOWS_REMOTE_WARN("connection-lost", SHOWS_REMOTE_F("target", buf_str(&s->target)),
-                          SHOWS_REMOTE_F("message", error_text(&err)));
+        SHOWS_REMOTE_WARN("connection-lost", SHOWS_REMOTE_F("message", error_text(&err)));
         frame_send(s, SHOWS_CONTROL_FRAME_DISCONNECTED, 0, false, error_text(&err));
     }
     buf_drop(&w.state);
@@ -294,7 +269,7 @@ static void watch_run(void *arg) {
 static void worker_run(void *arg) {
     struct shows_remote_session *s = arg;
     struct shows_remote_replies replies;
-    shows_remote_replies_init(&replies, buf_str(&s->target));
+    shows_remote_replies_init(&replies);
     struct request r;
     while (platform_queue_recv(s->requests, &r)) {
         if (r.stop) {
@@ -313,7 +288,7 @@ static void worker_run(void *arg) {
                 ok = false;
                 buf_put(&result, error_text(&err));
             } else {
-                buf_put(&result, STR("{\"message\":\"subscribed to the target's live status\"}"));
+                buf_put(&result, STR("{\"message\":\"subscribed to the player's live status\"}"));
             }
         } else {
             struct error err;
@@ -331,8 +306,7 @@ static void worker_run(void *arg) {
             }
             shows_control_command_drop(&w.command);
         } else {
-            SHOWS_REMOTE_WARN("unexpected-reply", SHOWS_REMOTE_F("target", buf_str(&s->target)),
-                              SHOWS_REMOTE_F("id", shows_remote_u64_text(r.id, id_text)));
+            SHOWS_REMOTE_WARN("unexpected-reply", SHOWS_REMOTE_F("id", shows_remote_u64_text(r.id, id_text)));
         }
         frame_send(s, SHOWS_CONTROL_FRAME_REPLY, r.id, ok, buf_str(&result));
         buf_drop(&result);
@@ -343,49 +317,24 @@ static void worker_run(void *arg) {
 
 // ---- connecting
 
-STATUS static enum status opened(str host, bool local, struct shows_control_client *client, struct buf *address,
-                                 struct error *err) {
-    if (local) {
-        if (shows_control_control_addr(address, err) != status_ok) {
-            return status_failed;
-        }
-        return shows_control_connect(client, err);
-    }
-    uint16_t port;
-    if (shows_control_remote_port(&port, err) != status_ok) {
-        return status_failed;
-    }
-    buf_format(address, "%.*s:%u", (int)host.len, host.ptr, (unsigned)port);
-    return shows_control_connect_remote(buf_str(address), shows_remote_token_source, nullptr, client, err);
-}
-
-enum status shows_remote_session_connect(str host, bool local, struct shows_remote_session **out, struct error *err) {
-    if (!shows_remote_valid_host(host)) {
-        SHOWS_REMOTE_WARN("connect-refused", SHOWS_REMOTE_F("target", host));
-        error_set(err, "target must be a computer hostname");
-        return status_failed;
-    }
+enum status shows_remote_session_connect(struct shows_remote_session **out, struct error *err) {
     struct shows_control_client client;
     struct buf address = SHOWS_REMOTE_BUF;
-    if (opened(host, local, &client, &address, err) != status_ok) {
-        SHOWS_REMOTE_WARN("connect-failed", SHOWS_REMOTE_F("target", host), SHOWS_REMOTE_F("error", error_text(err)));
+    if (shows_control_control_addr(&address, err) != status_ok || shows_control_connect(&client, err) != status_ok) {
+        SHOWS_REMOTE_WARN("connect-failed", SHOWS_REMOTE_F("error", error_text(err)));
         buf_drop(&address);
         return status_failed;
     }
-    SHOWS_REMOTE_INFO("connect", SHOWS_REMOTE_F("target", host), SHOWS_REMOTE_F("via", local ? STR("local") : STR("network")),
-                      SHOWS_REMOTE_F("address", buf_str(&address)));
+    SHOWS_REMOTE_INFO("connect", SHOWS_REMOTE_F("address", buf_str(&address)));
     buf_drop(&address);
     struct shows_remote_session *s = ALLOC(alloc_heap(), struct shows_remote_session, 1);
     *s = (struct shows_remote_session){
         .client = client,
-        .target = SHOWS_REMOTE_BUF,
         .requests = platform_queue_new(alloc_heap(), sizeof(struct request)),
         .events = platform_queue_new(alloc_heap(), sizeof(struct shows_control_frame)),
         .heard = retry_ready_new(),
-        .local = local,
     };
     atomic_init(&s->closing, false);
-    buf_put(&s->target, host);
     platform_mutex_init(&s->lock);
     if (platform_thread_start(worker_run, s, 0, "shows-worker", &s->worker, err) != status_ok) {
         s->worker = nullptr;
@@ -407,7 +356,7 @@ enum status shows_remote_session_send(struct shows_remote_session *s, const stru
     char id_text[24];
     str id_str = shows_remote_u64_text(*id, id_text);
     if (c->action != SHOWS_CONTROL_PREVIEW) {
-        SHOWS_REMOTE_INFO("send", SHOWS_REMOTE_F("target", buf_str(&s->target)), SHOWS_REMOTE_F("id", id_str),
+        SHOWS_REMOTE_INFO("send", SHOWS_REMOTE_F("id", id_str),
                           SHOWS_REMOTE_F("command", buf_str(&label)));
     }
     waiting_push(s, *id, c);
@@ -421,7 +370,7 @@ enum status shows_remote_session_send(struct shows_remote_session *s, const stru
             shows_control_command_drop(&w.command);
         }
         error_set(err, "the connection to the player has closed");
-        SHOWS_REMOTE_WARN("send-failed", SHOWS_REMOTE_F("target", buf_str(&s->target)), SHOWS_REMOTE_F("id", id_str),
+        SHOWS_REMOTE_WARN("send-failed", SHOWS_REMOTE_F("id", id_str),
                           SHOWS_REMOTE_F("command", buf_str(&label)), SHOWS_REMOTE_F("error", error_text(err)));
         result = status_failed;
     }
@@ -482,8 +431,7 @@ enum status shows_remote_session_call(struct shows_remote_session *s, const stru
         return w.result;
     }
     char id_text[24];
-    SHOWS_REMOTE_WARN("timeout", SHOWS_REMOTE_F("target", buf_str(&s->target)),
-                      SHOWS_REMOTE_F("id", shows_remote_u64_text(id, id_text)));
+    SHOWS_REMOTE_WARN("timeout", SHOWS_REMOTE_F("id", shows_remote_u64_text(id, id_text)));
     error_set(err, "Remote response timed out. The outcome may be unknown; check status before retrying.");
     return status_failed;
 }
@@ -494,8 +442,7 @@ void shows_remote_session_close(struct shows_remote_session *s) {
     size_t unanswered = s->waiting_len;
     platform_mutex_unlock(&s->lock);
     char count[24];
-    SHOWS_REMOTE_INFO("closed", SHOWS_REMOTE_F("target", buf_str(&s->target)),
-                      SHOWS_REMOTE_F("unanswered", shows_remote_u64_text(unanswered, count)));
+    SHOWS_REMOTE_INFO("closed", SHOWS_REMOTE_F("unanswered", shows_remote_u64_text(unanswered, count)));
     shows_control_client_cancel(&s->client);
     if (s->worker != nullptr) {
         struct request stop = {.stop = true, .command = shows_remote_command(SHOWS_CONTROL_STATUS, 0, STR(""))};
@@ -526,6 +473,5 @@ void shows_remote_session_close(struct shows_remote_session *s) {
     }
     platform_mutex_finish(&s->lock);
     shows_control_client_drop(&s->client);
-    buf_drop(&s->target);
     ALLOC_DROP(alloc_heap(), s, 1);
 }

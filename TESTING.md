@@ -1,8 +1,8 @@
 # Local testing and updating the running app
 
 The app is C, built by ix/builder into one native executable. ix/tui draws the controller; the
-instance picker and the `/` command palette are the world's pickers, drawn by fzt-automate over
-the remote's pane. PowerShell below is development tooling only.
+`/` command palette is the world's picker, drawn by fzt-automate over the remote's pane.
+PowerShell below is development tooling only.
 
 ## Build and automated checks
 
@@ -19,20 +19,19 @@ exit code.
 
 | Tests | Behavior covered |
 | --- | --- |
-| `test/cli_test.c` | One-shot commands, run in-process against a fake player on loopback (`test/server.h`): JSON output, rejected controls, playlists, fullscreen, ambiguous show names sending nothing, no implicit target, no interactive mode without a terminal, commands while the remote is open, sign-in before anything goes to another PC, what the log records, an unwritable log |
+| `test/cli_test.c` | One-shot commands, run in-process against a fake player on loopback (`test/server.h`): JSON output, rejected controls, playlists, fullscreen, ambiguous show names sending nothing, no interactive mode without a terminal, commands while the remote is open, what the log records, an unwritable log |
 | `test/ui_test.c` | Palette actions, controls disabled while disconnected or waiting, the video view and its failures, the info panel, readiness after the first frame, small resizes |
 | `test/info_test.c` | The info panel's lines (the stamp, Pacific time and age are ix/buildinfo's, tested there) |
 | `test/log_test.c` | The standard logline line with its role, masking through logline's `redact`, the value cap, a log that can't be opened |
-| `test/discovery_test.c`, `test/picker_test.c` | Inventory parsing, picker rows that target text can't forge, the picker request and its answer |
-| `test/transport_test.c`, `test/token_test.c`, `test/ready_test.c` | Reply logging without bodies, token renewal, readiness told only once a line is shown |
+| `test/picker_test.c` | Picker rows that a player's text can't forge, the picker request and its answer |
+| `test/transport_test.c`, `test/ready_test.c` | Reply logging without bodies, readiness told only once a frame is shown |
 | `test/text_test.c` | A log value capped at 1024 characters, never inside one, and a picker row's control characters (C0, DEL, C1) made spaces: both read through ix/base's UTF-8 |
-| `test/saved_test.c` | The remote's save (ORD-701): ix/save's kit (every field set by a sample, save → restore → save the same bytes, every kept save in `test/` restored); this PC saved as local, a target that isn't a computer's name, a show gone from the round; the checkpoint through a save file in the temporary folder (nothing yet, written, unchanged writes nothing, restored by `--restore`, quit clears "open", a second remote gets none) |
+| `test/saved_test.c` | The remote's save (ORD-701): ix/save's kit (every field set by a sample, save → restore → save the same bytes, every kept save in `test/` restored); a show gone from the round; the checkpoint through a save file in the temporary folder (nothing yet, written, unchanged writes nothing, restored by `--restore`, quit clears "open", a second remote gets none) |
 
 A change to `gen/save/save.proto` changes the declaration's hash: the kit then fails, writing the
 new kept save to `out/saves/`. Copy it into `test/` and commit it beside the old ones, which stay.
 
-The tests log to files of their own (`shows_remote_log_use`) and never start a program: the
-sign-in test passes because a test program is no world's, so romaine-auth can't start. Add a
+The tests log to files of their own (`shows_remote_log_use`) and never start a program. Add a
 focused test when interaction, protocol or logging behavior changes.
 
 ## Isolated terminal check
@@ -40,8 +39,7 @@ focused test when interaction, protocol or logging behavior changes.
 Never point a test at one of Nelson's players: a key in the controller changes what is on his
 TV. The Rust's stand-in player (`examples/fake_player.rs`) was not ported (ORD-239); until it is,
 the controller is checked against no player, which still draws the remote, its Disconnected
-state, the palette, the info panel and resizes. Give the target on the command line (`--local
-thispc`): the picker reads the home inventory on the NAS, which lists his real PCs.
+state, the palette, the info panel and resizes.
 
 Point `LOCALAPPDATA` at a temporary folder first, so the run's lines go there and not to the real
 log (which is sent to the NAS), and `SHOWS_CONTROL_PORT` at a port nothing listens on:
@@ -53,7 +51,7 @@ $exe = (Resolve-Path .\out\debug\bin\ix.shows-remote.exe).Path
 tmux-throwaway start srqa -- -d -s system -x 120 -y 35
 ordos -L srqa environment set -g LOCALAPPDATA $qa
 ordos -L srqa environment set -g SHOWS_CONTROL_PORT 47911
-ordos -L srqa tab new -d -M shows-remote -t system: -o remain-on-exit=relaunch $exe --local thispc
+ordos -L srqa tab new -d -M shows-remote -t system: -o remain-on-exit=relaunch $exe
 ordos -L srqa pane capture -p -t system:shows-remote
 ```
 
@@ -65,9 +63,9 @@ commands run regardless. Keys go to whatever program has the pane, so capture be
 
 Check what the change affects:
 
-- **Controller:** the title reads `Shows Remote → thispc`, the key line shows, and the window title
+- **Controller:** the title reads `Shows Remote → this PC`, the key line shows, and the window title
   is `Shows remote`. With no player it shows Disconnected; `r` tries again.
-- **Palette:** `/` opens it (through the world's picker) with info, reconnect, change instance and
+- **Palette:** `/` opens it (through the world's picker) with info, reconnect and
   quit; type `info`, Enter. Outside a world it says the pickers open through the world and fail.
 - **Info:** Repo, Link, Version, Built, Installed, Checkout and Log. A local build reads
   `development build, not from CI` on the stamped lines. Any key closes it.
@@ -112,12 +110,12 @@ Documentation-only changes need no restart.
        Select-Object ProcessId, ParentProcessId, ExecutablePath, CreationDate
    ```
 
-3. Capture it (`pane capture -e -p -t <pane>`) and note his place: the picker or
-   the controller, which PC (`Shows Remote → <name>`), and whether the video view is on.
+3. Capture it (`pane capture -e -p -t <pane>`) and note his place: whether the video view
+   is on.
    If the palette, a search or the info panel is open, he is in the middle of
    something: leave the pane until it is closed.
-4. Replace only that pane, with the program and no arguments, as the menu starts it,
-   so a later restore still opens the picker. Give the path as its own argument;
+4. Replace only that pane, with the program and no arguments, as the menu starts it.
+   Give the path as its own argument;
    one string goes through a shell, which splits it at the space.
 
    ```powershell
@@ -126,14 +124,12 @@ Documentation-only changes need no restart.
 
    Ending the remote never touches the player, so the TV keeps playing. (A release that
    has the save (ORD-701) can be respawned with `--restore` as its own argument instead:
-   it comes back on the same PC and view with the same show selected, and step 5 isn't
+   it comes back on the same view with the same show selected, and step 5 isn't
    needed.)
-5. Put him back: on the picker, `Down`, type the PC's name, confirm the highlighted row
-   with `pane capture -e`, Enter; then `v` if the video view was on. Send no playback
+5. Put him back: `v` if the video view was on. Send no playback
    key: those change his TV.
 6. Read it back: the process's `ExecutablePath` and `CreationDate` are the new program,
-   started after the install, and the capture shows the controller on the same PC and
-   view.
+   started after the install, and the capture shows the controller on the same view.
 
 Use the live `at` server only for these steps and reading back his window: never for
 QA keys.
