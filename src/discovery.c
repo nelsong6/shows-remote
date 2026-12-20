@@ -2,6 +2,7 @@
 // once, and the ones running Shows are offered first. This PC is found by its host name (the Rust
 // read COMPUTERNAME). The house's PCs were read from the home profile's state.json until
 // config-into-ix step 2.
+#include "base/ascii.h"
 #include "internal.h"
 
 #include <house_pcs.h>
@@ -34,29 +35,10 @@ static void targets_push(struct shows_remote_targets *t, str host, bool local) {
     buf_put(&target->host, host);
 }
 
-static bool discovery_eq_ignore_ascii_case(str a, str b) {
-    if (a.len != b.len) {
-        return false;
-    }
-    for (size_t i = 0; i < a.len; i++) {
-        char x = a.ptr[i], y = b.ptr[i];
-        if (x >= 'A' && x <= 'Z') {
-            x = (char)(x - 'A' + 'a');
-        }
-        if (y >= 'A' && y <= 'Z') {
-            y = (char)(y - 'A' + 'a');
-        }
-        if (x != y) {
-            return false;
-        }
-    }
-    return true;
-}
-
 void shows_remote_targets_from(str computer, struct shows_remote_targets *out) {
     *out = (struct shows_remote_targets){0};
     for (size_t i = 0; i < HOUSE_PC_COUNT; i++) {
-        targets_push(out, str_from(house_pcs[i].name), discovery_eq_ignore_ascii_case(str_from(house_pcs[i].computer), computer));
+        targets_push(out, str_from(house_pcs[i].name), ascii_same_fold(str_from(house_pcs[i].computer), computer));
     }
 }
 

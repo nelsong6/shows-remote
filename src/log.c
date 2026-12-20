@@ -44,19 +44,6 @@ static bool log_default_path(struct buf *out) {
     return found;
 }
 
-enum status shows_remote_log_writable(str path, struct error *err) {
-    str parent = platform_path_parent(path);
-    if (parent.len > 0 && platform_dir_create_all(parent, err) != status_ok) {
-        return status_failed;
-    }
-    struct platform_file f;
-    if (platform_file_open(path, platform_open_append, &f, err) != status_ok) {
-        return status_failed;
-    }
-    platform_file_close(&f);
-    return status_ok;
-}
-
 void shows_remote_log_use(str path) {
     buf_drop(&log_named);
     log_named = SHOWS_REMOTE_BUF;
@@ -96,7 +83,7 @@ void shows_remote_log_open(str role) {
     if (!found) {
         buf_put(&log_failure, STR("this PC has no LOCALAPPDATA or HOME"));
         log_has_failure = true;
-    } else if (shows_remote_log_writable(buf_str(&path), &err) != status_ok) {
+    } else if (platform_file_appendable(buf_str(&path), &err) != status_ok) {
         buf_put(&log_failure, error_text(&err));
         log_has_failure = true;
     }

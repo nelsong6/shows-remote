@@ -93,8 +93,6 @@ void shows_remote_log_to(struct logline_logger *logger, str role, enum logline_l
                          const struct logline_field *fields, size_t count);
 // A value cut to 1024 characters, with … after a cut, appended to out.
 void shows_remote_capped(str text, struct buf *out);
-// Whether the log at path can be added to; err says why not.
-STATUS enum status shows_remote_log_writable(str path, struct error *err);
 
 #define SHOWS_REMOTE_FIELDS(...)                                                                                      \
     (const struct logline_field[]){__VA_ARGS__},                                                                       \
