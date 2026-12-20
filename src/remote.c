@@ -186,28 +186,6 @@ STATUS static enum status remote_print(const struct shows_remote_io *io, bool js
 
 // ---- the two ways to run
 
-// The lock's folder on macOS and Linux: the runtime folder when it is one, else the cache's
-// (XDG_CACHE_HOME when it is absolute, else ~/.cache), as one-copy's Rust chose it.
-static void remote_one_copy_folder(struct buf *out) {
-#ifndef _WIN32
-    struct buf base = SHOWS_REMOTE_BUF;
-    if (!(platform_env(platform_env_xdg_runtime, &base) && base.len > 0 && platform_is_dir(buf_str(&base)))) {
-        buf_clear(&base);
-        if (!(platform_env(platform_env_xdg_cache, &base) && platform_path_is_absolute(buf_str(&base)))) {
-            struct buf home = SHOWS_REMOTE_BUF;
-            (void)platform_env(platform_env_home, &home);
-            buf_clear(&base);
-            platform_path_join(&base, buf_str(&home), STR(".cache"));
-            buf_drop(&home);
-        }
-    }
-    platform_path_join(out, buf_str(&base), STR("one-copy"));
-    buf_drop(&base);
-#else
-    (void)out;
-#endif
-}
-
 // The instance picker in the save: the remote is open, choosing.
 static void remote_save_choosing(struct shows_remote_saving *saving, bool open) {
     shows_remote_saving_write(saving, &(struct shows_remote_now){.open = open, .target = STR("")});
@@ -279,7 +257,15 @@ STATUS static enum status remote_interactive_run(const struct remote_values *v, 
     // c-world-is-one-process), and the lock is let go when the remote closes, so the world's next
     // run opens.
     struct buf folder = SHOWS_REMOTE_BUF;
-    remote_one_copy_folder(&folder);
+    // The environment one-copy chooses its folder from, which one-copy doesn't read itself.
+    struct buf runtime = SHOWS_REMOTE_BUF, cache = SHOWS_REMOTE_BUF, home = SHOWS_REMOTE_BUF;
+    (void)platform_env(platform_env_xdg_runtime, &runtime);
+    (void)platform_env(platform_env_xdg_cache, &cache);
+    (void)platform_env(platform_env_home, &home);
+    one_copy_folder(&folder, buf_str(&runtime), buf_str(&cache), buf_str(&home));
+    buf_drop(&home);
+    buf_drop(&cache);
+    buf_drop(&runtime);
     struct one_copy_lock lock;
     enum one_copy_why why = one_copy_os;
     struct error e;

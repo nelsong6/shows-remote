@@ -4,6 +4,8 @@
 // joins both threads; the Rust left them to end on their own.
 #include "internal.h"
 
+#include "base/ascii.h"
+
 #include <stdatomic.h>
 
 #include <retry.h>
@@ -67,29 +69,6 @@ void shows_remote_reply_summary(yyjson_val *value, struct buf *out) {
     }
 }
 
-// The Rust's Debug of a string: quoted, with its escapes.
-static void debug_quote(str s, struct buf *out) {
-    buf_put_byte(out, '"');
-    for (size_t i = 0; i < s.len; i++) {
-        unsigned char c = (unsigned char)s.ptr[i];
-        switch (c) {
-        case '"': buf_put(out, STR("\\\"")); continue;
-        case '\\': buf_put(out, STR("\\\\")); continue;
-        case '\n': buf_put(out, STR("\\n")); continue;
-        case '\r': buf_put(out, STR("\\r")); continue;
-        case '\t': buf_put(out, STR("\\t")); continue;
-        case '\0': buf_put(out, STR("\\0")); continue;
-        default: break;
-        }
-        if (c < 0x20 || c == 0x7f) {
-            buf_format(out, "\\u{%x}", (unsigned)c);
-            continue;
-        }
-        buf_put_byte(out, (char)c);
-    }
-    buf_put_byte(out, '"');
-}
-
 void shows_remote_command_label(const struct shows_control_command *c, struct buf *out) {
     static const char *const names[] = {
         [SHOWS_CONTROL_STATUS] = "Status",       [SHOWS_CONTROL_QUEUE] = "Queue",
@@ -108,11 +87,11 @@ void shows_remote_command_label(const struct shows_control_command *c, struct bu
         buf_format(out, " { level: %.*s }", (int)decl_format_f64(c->number, number, sizeof number), number);
     } else if (c->action == SHOWS_CONTROL_PLAY_SHOW) {
         buf_put(out, STR(" { show_id: "));
-        debug_quote(buf_str(&c->text), out);
+        ascii_quote(out, ascii_quote_rust, buf_str(&c->text));
         buf_put(out, STR(" }"));
     } else if (c->action == SHOWS_CONTROL_SELECT_PLAYLIST) {
         buf_put(out, STR(" { playlist: "));
-        debug_quote(buf_str(&c->text), out);
+        ascii_quote(out, ascii_quote_rust, buf_str(&c->text));
         buf_put(out, STR(" }"));
     }
 }
