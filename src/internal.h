@@ -228,6 +228,8 @@ struct shows_remote_model {
 };
 
 void shows_remote_model_connecting(struct shows_remote_model *m, uint64_t id);
+// The model of a new connection in m's place, keeping the view and the show selected.
+void shows_remote_model_reconnecting(struct shows_remote_model *m, uint64_t id);
 void shows_remote_model_drop(struct shows_remote_model *m);
 void shows_remote_model_disconnect(struct shows_remote_model *m, str message);
 // Takes in a frame from the session.

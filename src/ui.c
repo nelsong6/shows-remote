@@ -39,6 +39,17 @@ void shows_remote_model_connecting(struct shows_remote_model *m, uint64_t id) {
     buf_put(&m->notice, STR("Connecting to Shows on this PC…"));
 }
 
+void shows_remote_model_reconnecting(struct shows_remote_model *m, uint64_t id) {
+    struct buf show = SHOWS_REMOTE_BUF;
+    buf_put(&show, shows_remote_model_selected_show(m));
+    bool visualizer = m->visualizer;
+    shows_remote_model_drop(m);
+    shows_remote_model_connecting(m, id);
+    m->visualizer = visualizer;
+    buf_put(&m->wanted_show, buf_str(&show));
+    buf_drop(&show);
+}
+
 static void ui_preview_forget(struct shows_remote_model *m) {
     if (m->has_preview) {
         decl_drop(&shows_control_preview_decl, &m->preview);
@@ -683,12 +694,7 @@ static void ui_drain(struct ui_run_state *r) {
     }
 }
 
-static void ui_model_for(struct ui_run_state *r, uint64_t id, bool visualizer) {
-    shows_remote_model_connecting(&r->model, id);
-    r->model.visualizer = visualizer;
-}
-
-// A connection to this PC's Shows and a new model, keeping the view; or, when it can't be had (Shows
+// A connection to this PC's Shows and a new model, keeping the view and the show selected; or, when it can't be had (Shows
 // isn't open here), Disconnected saying why, which r tries again.
 static void ui_connect(struct ui_run_state *r) {
     ui_drop_connection(r);
@@ -707,9 +713,7 @@ static void ui_connect(struct ui_run_state *r) {
         return;
     }
     r->session = session;
-    bool visualizer = r->model.visualizer;
-    shows_remote_model_drop(&r->model);
-    ui_model_for(r, id, visualizer);
+    shows_remote_model_reconnecting(&r->model, id);
     r->started = ui_now();
     r->last_activity = ui_now();
 }
@@ -905,9 +909,10 @@ STATUS static enum status ui_turn(struct ui_run_state *r, struct ui_screen *scre
 enum status shows_remote_ui_run(const struct shows_remote_resume *resume, struct error *err) {
     struct ui_run_state r = {.saving = resume->saving};
     // The remote opens on this PC's Shows, or Disconnected until Shows is open here and r is pressed.
-    ui_model_for(&r, 0, resume->video);
-    ui_connect(&r);
+    shows_remote_model_connecting(&r.model, 0);
+    r.model.visualizer = resume->video;
     buf_put(&r.model.wanted_show, resume->show);
+    ui_connect(&r);
     struct ui_screen screen = {0};
     enum status st = ui_screen_open(&screen, err);
     bool done = false;
