@@ -72,7 +72,7 @@ str shows_remote_u64_text(uint64_t n, char *out);
 
 // ---- the app log (log.c)
 //
-// %LOCALAPPDATA%\shows-remote\shows-remote.log, which log-ship sends to the pile. Each line is the
+// %LOCALAPPDATA%\shows-remote\shows-remote.log, whose lines ix keeps for good. Each line is the
 // house's one line (logline): the event as the message, its fields, then role=. Every value goes
 // through logline's redact and is capped. Nothing here reaches a terminal or a pipe.
 

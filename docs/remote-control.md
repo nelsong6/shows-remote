@@ -109,9 +109,9 @@ round. The target owns playback and all authoritative NAS transactions.
 
 ## Logging
 
-- **L1. One file, in the pile.** The client appends to
-  `%LOCALAPPDATA%\shows-remote\shows-remote.log` on its PC, and log-ship sends it to
-  the pile (`search logs --app shows-remote`). `start` names the `v0.1.N` release.
+- **L1. One file, kept for good.** The client appends to
+  `%LOCALAPPDATA%\shows-remote\shows-remote.log` on its PC, and ix keeps its lines:
+  `happened [<pc>] [<day>] [<HH:MM>] [<minutes>m]` in ix shows them as `shows-remote`. `start` names the `v0.1.N` release.
   Each line is the house's one log line, written by logline (AHT-204): local time to
   the millisecond with its zone, `pid=`, the level (`info`, `warn`, `error`), the event,
   then the event's `name=value` fields and `role=client`, so it reads by time beside

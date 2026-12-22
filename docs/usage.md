@@ -54,8 +54,8 @@ minimized or fully covered player window reports that its video is unavailable
 rather than showing the stale surface from before it was hidden.
 
 Every session logs what it tried, sent and got back to
-`%LOCALAPPDATA%\shows-remote\shows-remote.log`. Read it from any PC with
-`search logs <words> --app shows-remote`; the player's half is in its own log on the same PC.
+`%LOCALAPPDATA%\shows-remote\shows-remote.log`. `happened [<pc>] [<day>] [<HH:MM>] [<minutes>m]`
+in ix shows its lines from any PC as `shows-remote`; the player's half is in its own log on the same PC.
 
 ```powershell
 shows-remote status
