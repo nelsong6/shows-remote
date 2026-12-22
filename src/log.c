@@ -1,4 +1,4 @@
-// The app log, %LOCALAPPDATA%\shows-remote\shows-remote.log, which log-ship sends to the pile
+// The app log, %LOCALAPPDATA%\shows-remote\shows-remote.log, whose lines ix keeps for good
 // (at-home-tools docs/app-logs.md). Each line is the house's one log line, written by logline
 // (AHT-204): the time with milliseconds and its zone, the pid, info, warn or error, the event as the
 // message (connection-lost, ...), then the event's fields and role=. logline opens and closes the
