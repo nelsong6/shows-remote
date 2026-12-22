@@ -120,15 +120,13 @@ enum status shows_remote_picker_select(str title, const struct shows_remote_choi
         error_set(err, "The picker opens over this program's pane, and it runs in none");
         return status_failed;
     }
-    const str args[] = {STR("pick"),    STR("--border"),         STR("--title"),  title,
-                        STR("--header"), STR("Action\tDetails"), STR("--tiered"), STR("--nth"),
-                        STR("1,2"),     STR("--accept-nth"),     STR("4")};
+    struct lang_fzt_automate_pick pick = {.title = title, .header = STR("Action\tDetails")};
+    struct lang_app_run run = {0};
+    lang_app_run_set_fzt_automate_pick(&run, &pick);
     struct lang_row *rows = shows_remote_picker_rows(c);
     // Over the program's pane, by a call on the core; the pick is waited for here.
     struct sessions_call_picker how = {.pane = here.pane,
-                                       .capability = STR("fzt-automate"),
-                                       .args = args,
-                                       .nargs = sizeof args / sizeof args[0],
+                                       .run = &run,
                                        .rows = rows,
                                        .nrows = c->len,
                                        .borderless = true};
