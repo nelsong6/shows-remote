@@ -15,7 +15,6 @@
 #include <decl.h>
 #include <language.h>
 #include <logline.h>
-#include <platform.h>
 #include <save.h>
 #include <shows_control.h>
 #include <tui.h>

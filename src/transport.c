@@ -5,6 +5,7 @@
 #include "internal.h"
 
 #include "base/ascii.h"
+#include "platform/core.h"
 
 #include <stdatomic.h>
 
