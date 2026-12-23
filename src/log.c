@@ -13,9 +13,13 @@
 // Long enough for a failure's whole message.
 enum : size_t { LOG_MAX_VALUE = 1024, LOG_FIELDS = 8 };
 
+// One log for the process, held open while any run has it: `shows-remote pause` typed in a shell runs beside the open
+// remote, whose own threads write lines meanwhile.
+static struct platform_mutex log_lock = PLATFORM_MUTEX_INIT;
 static struct logline_logger log_logger;
 static struct buf log_role, log_failure, log_named;
-static bool log_open, log_has_failure, log_is_named;
+static size_t log_openers;
+static bool log_has_failure, log_is_named;
 
 // Where the log goes when nobody named a file: logline::Logger::open("shows-remote", ...).
 static bool log_default_path(struct buf *out) {
@@ -51,24 +55,25 @@ void shows_remote_log_use(str path) {
     log_is_named = true;
 }
 
-static void log_forget(void) {
-    if (log_open) {
-        logline_close(&log_logger);
-    }
-    buf_drop(&log_role);
-    buf_drop(&log_failure);
-    log_open = false;
-    log_has_failure = false;
-}
-
 void shows_remote_log_close(void) {
-    log_forget();
-    buf_drop(&log_named);
-    log_is_named = false;
+    platform_mutex_lock(&log_lock);
+    if (log_openers > 0 && --log_openers == 0) {
+        logline_close(&log_logger);
+        buf_drop(&log_role);
+        buf_drop(&log_failure);
+        buf_drop(&log_named);
+        log_has_failure = false;
+        log_is_named = false;
+    }
+    platform_mutex_unlock(&log_lock);
 }
 
 void shows_remote_log_open(str role) {
-    log_forget();
+    platform_mutex_lock(&log_lock);
+    if (log_openers++ > 0) {
+        platform_mutex_unlock(&log_lock);
+        return;
+    }
     struct buf path = SHOWS_REMOTE_BUF;
     bool found = true;
     if (log_is_named) {
@@ -88,20 +93,22 @@ void shows_remote_log_open(str role) {
         log_has_failure = true;
     }
     logline_logger_open(&log_logger, buf_str(&path));
-    log_open = true;
     buf_drop(&path);
+    platform_mutex_unlock(&log_lock);
 }
 
 void shows_remote_log_status(struct buf *out) {
-    if (!log_open) {
+    platform_mutex_lock(&log_lock);
+    if (log_openers == 0) {
         buf_put(out, STR("logging did not start"));
-        return;
+    } else {
+        str path = logline_path(&log_logger);
+        buf_put(out, path.len > 0 ? path : STR("no log file"));
+        if (log_has_failure) {
+            buf_format(out, " (not writing: %.*s)", (int)log_failure.len, log_failure.ptr);
+        }
     }
-    str path = logline_path(&log_logger);
-    buf_put(out, path.len > 0 ? path : STR("no log file"));
-    if (log_has_failure) {
-        buf_format(out, " (not writing: %.*s)", (int)log_failure.len, log_failure.ptr);
-    }
+    platform_mutex_unlock(&log_lock);
 }
 
 void shows_remote_capped(str text, struct buf *out) {
@@ -138,7 +145,9 @@ void shows_remote_log_to(struct logline_logger *logger, str role, enum logline_l
 }
 
 void shows_remote_log(enum logline_level level, str event, const struct logline_field *fields, size_t count) {
-    if (log_open) {
+    platform_mutex_lock(&log_lock);
+    if (log_openers > 0) {
         shows_remote_log_to(&log_logger, buf_str(&log_role), level, event, fields, count);
     }
+    platform_mutex_unlock(&log_lock);
 }

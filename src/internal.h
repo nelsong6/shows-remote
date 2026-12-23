@@ -76,12 +76,13 @@ str shows_remote_u64_text(uint64_t n, char *out);
 // house's one line (logline): the event as the message, its fields, then role=. Every value goes
 // through logline's redact and is capped. Nothing here reaches a terminal or a pipe.
 
-// Starts logging for this run as role. Until it is called, as in unit tests, events go nowhere.
+// Starts logging for this run as role; the process has one log, which the first run opens and the last closes. Until it
+// is called, as in unit tests, events go nowhere.
 void shows_remote_log_open(str role);
 // Logs to path from the next open on: the tests' own file (the Rust read SHOWS_REMOTE_LOG, which
 // the port dropped: ruling 21).
 void shows_remote_log_use(str path);
-// Stops logging and forgets a named path.
+// This run logs no more; the last one's end closes the log and forgets a named path.
 void shows_remote_log_close(void);
 // The info panel's line: where the log is, or why nothing is reaching it, appended to out.
 void shows_remote_log_status(struct buf *out);
@@ -190,10 +191,10 @@ STATUS enum status shows_remote_picker_select(str title, const struct shows_remo
 
 // ---- readiness (ready.c)
 
-// The remote's interface is on the terminal: the world is told, once per process, on a thread of
+// The remote's interface is on the terminal: the world is told, once per opening, on a thread of
 // its own.
 void shows_remote_ready_drawn(void *ctx);
-// Waits for the telling: the run's end.
+// Waits for the telling: the open remote's end, never a command's, which may run beside it.
 void shows_remote_ready_finish(void);
 
 // ---- the info panel (info.c)
