@@ -25,8 +25,6 @@ exit code.
 | `test/log_test.c` | The standard logline line with its role, masking through logline's `redact`, the value cap, a log that can't be opened |
 | `test/picker_test.c` | Picker rows that a player's text can't forge, the picker request and its answer |
 | `test/transport_test.c`, `test/ready_test.c` | Reply logging without bodies, readiness told only once a frame is shown |
-| `test/text_test.c` | A log value capped at 1024 characters, never inside one, and a picker row's control characters (C0, DEL, C1) made spaces: both read through ix/base's UTF-8 |
-| `test/saved_test.c` | The remote's save (ORD-701): ix/save's kit (every field set by a sample, save → restore → save the same bytes, every kept save in `test/` restored); a show gone from the round; the checkpoint through a save file in the temporary folder (nothing yet, written, unchanged writes nothing, restored by `--restore`, quit clears "open", a second remote gets none) |
 
 A change to `gen/save/save.proto` changes the declaration's hash: the kit then fails, writing the
 new kept save to `out/saves/`. Copy it into `test/` and commit it beside the old ones, which stay.
