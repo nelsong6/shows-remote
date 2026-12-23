@@ -54,3 +54,35 @@ TEST(a_reconnect_keeps_the_show_selected) {
     shows_remote_model_drop(&m);
     shows_control_frame_drop(&f);
 }
+
+static void status_heard(struct shows_remote_model *m, const char *json) {
+    struct shows_control_frame f = {.kind = SHOWS_CONTROL_FRAME_STATUS, .text = SHOWS_REMOTE_BUF};
+    buf_put(&f.text, str_from(json));
+    shows_remote_model_receive(m, &f);
+    shows_control_frame_drop(&f);
+}
+
+// The palette stays open while the player goes on: the round he picked from may be another when he picks.
+TEST(a_show_picked_in_the_palette_is_the_one_he_read) {
+    struct shows_remote_model m;
+    shows_remote_model_connecting(&m, 1);
+    m.has_pending = false;
+    status_heard(&m, "{\"phase\":\"playing\",\"round_pos\":0,\"playback\":{\"time_pos\":1.5},"
+                     "\"round\":[{\"show_id\":\"a\",\"show_name\":\"A\",\"episode_id\":\"a1\"},"
+                     "{\"show_id\":\"b\",\"show_name\":\"B\",\"episode_id\":\"b1\"}]}");
+    struct shows_remote_choices choices;
+    shows_remote_palette_choices(&m, &choices);
+    EXPECT(choices.len > 0);
+    const struct shows_remote_choice *last = &choices.items[choices.len - 1];
+    EXPECT_STR_EQ(buf_str(&last->name), STR("Play B"));
+    status_heard(&m, "{\"phase\":\"playing\",\"round_pos\":0,\"playback\":{\"time_pos\":1.5},"
+                     "\"round\":[{\"show_id\":\"b\",\"show_name\":\"B\",\"episode_id\":\"b2\"},"
+                     "{\"show_id\":\"a\",\"show_name\":\"A\",\"episode_id\":\"a2\"}]}");
+    struct shows_control_command c;
+    EXPECT(shows_remote_palette_command(&m, buf_str(&last->id), &c));
+    EXPECT_EQ((int)c.action, (int)SHOWS_CONTROL_PLAY_SHOW);
+    EXPECT_STR_EQ(buf_str(&c.text), STR("b"));
+    shows_control_command_drop(&c);
+    shows_remote_choices_drop(&choices);
+    shows_remote_model_drop(&m);
+}
