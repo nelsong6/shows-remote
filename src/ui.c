@@ -11,6 +11,8 @@ enum : uint64_t { UI_PREVIEW_STALE_MS = 2000 };
 // The player's heartbeat comes every 30 seconds.
 enum : uint64_t { UI_SILENCE_MS = 65000 };
 enum : uint64_t { UI_POLL_MS = 100 };
+// A turn takes a tenth of a second: one this long after the last is the PC waking, or the palette closing.
+enum : uint64_t { UI_AWAY_MS = 5000 };
 
 static uint64_t ui_now(void) {
     return platform_timer_ms();
@@ -631,6 +633,7 @@ struct ui_run_state {
     struct shows_remote_session *session;
     uint64_t started;
     uint64_t last_activity;
+    uint64_t looked; // when the player's frames were last taken in
     struct shows_remote_saving *saving; // nullptr: no save this run
 };
 
@@ -651,6 +654,16 @@ static void ui_drop_connection(struct ui_run_state *r) {
 
 // Takes in what the player sent; a player may disconnect or change while fzt owns the terminal.
 static void ui_drain(struct ui_run_state *r) {
+    // The clock counts the PC's sleep, in which nothing is sent and nothing is late: every wait goes on from here.
+    uint64_t now = ui_now(), away = now - r->looked;
+    r->looked = now;
+    if (away > UI_AWAY_MS) {
+        uint64_t *const waits[] = {&r->started, &r->last_activity, &r->model.pending_at, &r->model.preview_pending_at};
+        for (size_t i = 0; i < sizeof waits / sizeof waits[0]; i++) {
+            // Never past now: one begun after the last look slept a little less.
+            *waits[i] = *waits[i] + away < now ? *waits[i] + away : now;
+        }
+    }
     bool lost = false;
     if (r->session != nullptr) {
         struct shows_control_frame f;
@@ -692,6 +705,7 @@ static void ui_connect(struct ui_run_state *r) {
     shows_remote_model_reconnecting(&r->model, id);
     r->started = ui_now();
     r->last_activity = ui_now();
+    r->looked = ui_now();
 }
 
 // r while disconnected.
