@@ -2,6 +2,7 @@
 // its video, the last result, and the keys. The palette is the world's picker, drawn over this pane
 // while the remote gives up the terminal.
 #include "internal.h"
+#include "platform/core.h"
 
 #include <math.h>
 #include <stdarg.h>

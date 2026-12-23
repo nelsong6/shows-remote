@@ -1,6 +1,7 @@
 // The palette's info panel: what every app's Info says (ix/buildinfo), and where the log is. A value that is missing or
 // unreadable says so on screen.
 #include "internal.h"
+#include "platform/core.h"
 
 #include <time.h>
 
