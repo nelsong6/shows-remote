@@ -5,19 +5,15 @@
 // file for each line and moves it to shows-remote.log.old past 1 MiB.
 //
 // Nothing here reaches a terminal or a pipe: stdout and stderr belong to the full-screen UI. A log
-// that can't be opened is reported by the info panel instead. The file is the default one until
-// the world hands every role its log path (kb world-owns-every-log); the tests name their own with
-// shows_remote_log_use (the Rust read SHOWS_REMOTE_LOG, dropped by ruling 21).
+// that can't be opened is reported by the info panel instead.
 #include "internal.h"
 
 // Long enough for a failure's whole message.
 enum : size_t { LOG_MAX_VALUE = 1024, LOG_FIELDS = 8 };
 
 static struct logline_logger log_logger;
-static struct buf log_role, log_failure, log_named;
-static bool log_open, log_has_failure, log_is_named;
 
-// Where the log goes when nobody named a file: logline::Logger::open("shows-remote", ...).
+// Where the log goes; false when this PC has no place for it.
 static bool log_default_path(struct buf *out) {
     struct buf dir = SHOWS_REMOTE_BUF;
 #ifdef _WIN32
@@ -44,64 +40,15 @@ static bool log_default_path(struct buf *out) {
     return found;
 }
 
-void shows_remote_log_use(str path) {
-    buf_drop(&log_named);
-    log_named = SHOWS_REMOTE_BUF;
-    buf_put(&log_named, path);
-    log_is_named = true;
-}
-
-static void log_forget(void) {
-    if (log_open) {
-        logline_close(&log_logger);
-    }
-    buf_drop(&log_role);
-    buf_drop(&log_failure);
-    log_open = false;
-    log_has_failure = false;
-}
-
-void shows_remote_log_close(void) {
-    log_forget();
-    buf_drop(&log_named);
-    log_is_named = false;
-}
-
-void shows_remote_log_open(str role) {
-    log_forget();
+void shows_remote_log_open(void) {
     struct buf path = SHOWS_REMOTE_BUF;
-    bool found = true;
-    if (log_is_named) {
-        buf_put(&path, buf_str(&log_named));
-    } else {
-        found = log_default_path(&path);
-    }
-    log_role = SHOWS_REMOTE_BUF;
-    buf_put(&log_role, role);
-    log_failure = SHOWS_REMOTE_BUF;
-    struct error err;
-    if (!found) {
-        buf_put(&log_failure, STR("this PC has no LOCALAPPDATA or HOME"));
-        log_has_failure = true;
-    } else if (platform_file_appendable(buf_str(&path), &err) != status_ok) {
-        buf_put(&log_failure, error_text(&err));
-        log_has_failure = true;
-    }
-    logline_logger_open(&log_logger, buf_str(&path));
-    log_open = true;
+    (void)log_default_path(&path);
+    logline_open_kept(&log_logger, buf_str(&path));
     buf_drop(&path);
 }
 
 void shows_remote_log_status(struct buf *out) {
-    if (!log_open) {
-        buf_put(out, STR("logging did not start"));
-        return;
-    }
-    str path = logline_path(&log_logger);
-    buf_put(out, path.len > 0 ? path : STR("no log file"));
-    if (log_has_failure) {
-        buf_format(out, " (not writing: %.*s)", (int)log_failure.len, log_failure.ptr);
-    }
+    logline_status(&log_logger, out);
 }
 
 void shows_remote_capped(str text, struct buf *out) {
@@ -138,7 +85,7 @@ void shows_remote_log_to(struct logline_logger *logger, str role, enum logline_l
 }
 
 void shows_remote_log(enum logline_level level, str event, const struct logline_field *fields, size_t count) {
-    if (log_open) {
-        shows_remote_log_to(&log_logger, buf_str(&log_role), level, event, fields, count);
+    if (logline_path(&log_logger).len > 0) {
+        shows_remote_log_to(&log_logger, STR("client"), level, event, fields, count);
     }
 }

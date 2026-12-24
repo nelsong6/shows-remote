@@ -6,13 +6,14 @@
 
 #include <math.h>
 #include <stdarg.h>
-#include <stdckdint.h>
 
 // A preview older than this is stale; one asked for and unanswered this long is given up on.
 enum : uint64_t { UI_PREVIEW_STALE_MS = 2000 };
 // The player's heartbeat comes every 30 seconds.
 enum : uint64_t { UI_SILENCE_MS = 65000 };
 enum : uint64_t { UI_POLL_MS = 100 };
+// A turn takes a tenth of a second: one this long after the last is the PC waking, or the palette closing.
+enum : uint64_t { UI_AWAY_MS = 5000 };
 
 static uint64_t ui_now(void) {
     return platform_timer_ms();
@@ -510,8 +511,11 @@ void shows_remote_palette_choices(const struct shows_remote_model *m, struct sho
             if (shows_remote_str(playlist, &value) && str_eq(value, playing)) {
                 continue;
             }
+            // By its name, as a show is by its ID: the player may be on another round when he picks.
             buf_clear(&id);
-            buf_format(&id, "playlist:%zu", i);
+            if (shows_remote_str(playlist, &value)) {
+                buf_format(&id, "playlist:%.*s", (int)value.len, value.ptr);
+            }
             str text = shows_remote_text(playlist);
             buf_clear(&name);
             buf_format(&name, "Play the %.*s playlist", (int)text.len, text.ptr);
@@ -537,8 +541,11 @@ void shows_remote_palette_choices(const struct shows_remote_model *m, struct sho
         }
         yyjson_val *round = shows_remote_get(status, "round");
         for (size_t i = 0; i < shows_remote_len(round); i++) {
+            str show_id;
             buf_clear(&id);
-            buf_format(&id, "show:%zu", i);
+            if (shows_remote_str(shows_remote_get(shows_remote_at(round, i), "show_id"), &show_id)) {
+                buf_format(&id, "show:%.*s", (int)show_id.len, show_id.ptr);
+            }
             str show = shows_remote_text(shows_remote_get(shows_remote_at(round, i), "show_name"));
             buf_clear(&name);
             buf_format(&name, "Play %.*s", (int)show.len, show.ptr);
@@ -548,27 +555,6 @@ void shows_remote_palette_choices(const struct shows_remote_model *m, struct sho
     }
     buf_drop(&id);
     buf_drop(&name);
-}
-
-// The number after prefix in action, as the Rust's parse::<usize>.
-static bool ui_index(str action, str prefix, size_t *out) {
-    if (action.len <= prefix.len || !str_starts_with(action, prefix)) {
-        return false;
-    }
-    str digits = str_slice(action, prefix.len, action.len - prefix.len);
-    size_t start = digits.ptr[0] == '+' ? 1 : 0;
-    if (start == digits.len) {
-        return false;
-    }
-    size_t n = 0;
-    for (size_t i = start; i < digits.len; i++) {
-        char c = digits.ptr[i];
-        if (c < '0' || c > '9' || ckd_mul(&n, n, (size_t)10) || ckd_add(&n, n, (size_t)(c - '0'))) {
-            return false;
-        }
-    }
-    *out = n;
-    return true;
 }
 
 bool shows_remote_palette_command(const struct shows_remote_model *m, str action, struct shows_control_command *out) {
@@ -588,24 +574,16 @@ bool shows_remote_palette_command(const struct shows_remote_model *m, str action
             return shows_remote_model_control(m, key, out);
         }
     }
-    yyjson_val *status = ui_status(m);
-    size_t index;
-    str value;
-    if (str_starts_with(action, STR("playlist:"))) {
-        if (!ui_index(action, STR("playlist:"), &index) ||
-            !shows_remote_str(shows_remote_at(shows_remote_get(status, "playlists"), index), &value)) {
-            return false;
-        }
-        *out = shows_remote_command(SHOWS_CONTROL_SELECT_PLAYLIST, 0, value);
+    static const str playlist = STR("playlist:"), show = STR("show:");
+    if (str_starts_with(action, playlist)) {
+        *out = shows_remote_command(SHOWS_CONTROL_SELECT_PLAYLIST, 0, str_slice(action, playlist.len, action.len));
         return true;
     }
-    if (!ui_index(action, STR("show:"), &index) ||
-        !shows_remote_str(shows_remote_get(shows_remote_at(shows_remote_get(status, "round"), index), "show_id"),
-                          &value)) {
-        return false;
+    if (str_starts_with(action, show)) {
+        *out = shows_remote_command(SHOWS_CONTROL_PLAY_SHOW, 0, str_slice(action, show.len, action.len));
+        return true;
     }
-    *out = shows_remote_command(SHOWS_CONTROL_PLAY_SHOW, 0, value);
-    return true;
+    return false;
 }
 
 // ---- the terminal
@@ -656,6 +634,7 @@ struct ui_run_state {
     struct shows_remote_session *session;
     uint64_t started;
     uint64_t last_activity;
+    uint64_t looked; // when the player's frames were last taken in
     struct shows_remote_saving *saving; // nullptr: no save this run
 };
 
@@ -676,6 +655,16 @@ static void ui_drop_connection(struct ui_run_state *r) {
 
 // Takes in what the player sent; a player may disconnect or change while fzt owns the terminal.
 static void ui_drain(struct ui_run_state *r) {
+    // On Windows the clock counts the PC's sleep, in which nothing is sent and nothing is late: every wait goes on from here.
+    uint64_t now = ui_now(), away = now - r->looked;
+    r->looked = now;
+    if (away > UI_AWAY_MS) {
+        uint64_t *const waits[] = {&r->started, &r->last_activity, &r->model.pending_at, &r->model.preview_pending_at};
+        for (size_t i = 0; i < sizeof waits / sizeof waits[0]; i++) {
+            // Never past now: one begun after the last look slept a little less.
+            *waits[i] = *waits[i] + away < now ? *waits[i] + away : now;
+        }
+    }
     bool lost = false;
     if (r->session != nullptr) {
         struct shows_control_frame f;
@@ -717,6 +706,7 @@ static void ui_connect(struct ui_run_state *r) {
     shows_remote_model_reconnecting(&r->model, id);
     r->started = ui_now();
     r->last_activity = ui_now();
+    r->looked = ui_now();
 }
 
 // r while disconnected.
@@ -730,6 +720,12 @@ static bool ui_is_quit(const struct tui_key_event *key) {
            (ui_is_char(key->code, 'c') && (key->modifiers & TUI_KEY_CONTROL) != 0);
 }
 
+// The episode the player is on, by its ID; "" for none.
+static str ui_episode(const struct shows_remote_model *m) {
+    str id;
+    return shows_remote_str(shows_remote_get(shows_remote_current(ui_status(m)), "episode_id"), &id) ? id : STR("");
+}
+
 // What the palette asked for.
 enum ui_palette : uint8_t { ui_palette_go_on, ui_palette_next, ui_palette_quit };
 
@@ -741,7 +737,8 @@ STATUS static enum status ui_palette(struct ui_run_state *r, struct ui_screen *s
     ui_screen_close(screen);
     struct shows_remote_choices choices;
     shows_remote_palette_choices(&r->model, &choices);
-    struct buf action = SHOWS_REMOTE_BUF;
+    struct buf action = SHOWS_REMOTE_BUF, episode = SHOWS_REMOTE_BUF;
+    buf_put(&episode, ui_episode(&r->model));
     enum shows_remote_picked picked = shows_remote_picked_none;
     struct error pick_err;
     enum status picked_status =
@@ -749,6 +746,7 @@ STATUS static enum status ui_palette(struct ui_run_state *r, struct ui_screen *s
     shows_remote_choices_drop(&choices);
     if (ui_screen_open(screen, err) != status_ok || tui_terminal_clear(&screen->terminal, err) != status_ok) {
         buf_drop(&action);
+        buf_drop(&episode);
         return status_failed;
     }
     ui_drain(r);
@@ -773,8 +771,17 @@ STATUS static enum status ui_palette(struct ui_run_state *r, struct ui_screen *s
         *code = tui_char('r');
     } else {
         *has_selected = shows_remote_palette_command(&r->model, a, selected);
+        // Next marks watched and Defer moves the episode he opened the palette on, never the one that began meanwhile.
+        if (*has_selected && (selected->action == SHOWS_CONTROL_SKIP || selected->action == SHOWS_CONTROL_DEFER) &&
+            !str_eq(buf_str(&episode), ui_episode(&r->model))) {
+            shows_control_command_drop(selected);
+            *has_selected = false;
+            ui_set(&r->model.notice, STR("Another episode began while the palette was open; nothing was sent."));
+            *next = ui_palette_next;
+        }
     }
     buf_drop(&action);
+    buf_drop(&episode);
     return status_ok;
 }
 

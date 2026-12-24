@@ -40,4 +40,5 @@ void shows_remote_ready_finish(void) {
         platform_thread_join(ready_thread);
         ready_thread = nullptr;
     }
+    atomic_store(&ready_told, false); // the next remote opened in this ix says so too
 }
