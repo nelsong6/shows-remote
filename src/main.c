@@ -9,7 +9,6 @@ int main(int argc, char **argv) {
         args[i] = str_from(argv[i + 1]);
     }
     int code = shows_remote_run(args, count);
-    shows_remote_log_close();
     tui_event_close();
     ALLOC_DROP(alloc_heap(), args, count > 0 ? count : 1);
     return code;

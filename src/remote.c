@@ -226,6 +226,7 @@ STATUS static enum status remote_interactive_run(const struct remote_values *v, 
         SHOWS_REMOTE_WARN("one-copy-unchecked", SHOWS_REMOTE_F("error", error_text(&e)));
     }
     enum status st = remote_interactive_held(v, err);
+    shows_remote_ready_finish();
     one_copy_drop(&lock);
     return st;
 }
@@ -306,7 +307,7 @@ STATUS static enum status remote_command_run(const struct shows_remote_io *io, i
 
 STATUS static enum status remote_run(const struct shows_remote_io *io, int id, const struct remote_values *v,
                                      struct error *err) {
-    shows_remote_log_open(STR("client"));
+    shows_remote_log_open();
     bool interactive = id == remote_interactive;
     SHOWS_REMOTE_INFO("start", SHOWS_REMOTE_F("version", buildinfo_version()),
                       SHOWS_REMOTE_F("mode", interactive ? STR("interactive") : STR("command")));
@@ -353,7 +354,6 @@ int shows_remote_run_with(const str *args, size_t count, const struct shows_remo
     int id = parsed.command->id;
     decl_parsed_drop(&parsed);
     enum status st = remote_run(io, id, &v, &err);
-    shows_remote_ready_finish();
     if (st == status_ok) {
         shows_remote_log(logline_level_info, STR("exit"), nullptr, 0);
         return 0;
