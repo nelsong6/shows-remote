@@ -48,16 +48,7 @@ void shows_remote_log_open(void) {
 }
 
 void shows_remote_log_status(struct buf *out) {
-    str path = logline_path(&log_logger);
-    if (path.len == 0) {
-        buf_put(out, STR("no log file"));
-        return;
-    }
-    buf_put(out, path);
-    struct error err;
-    if (platform_file_appendable(path, &err) != status_ok) {
-        buf_format(out, " (not writing: %s)", err.text);
-    }
+    logline_status(&log_logger, out);
 }
 
 void shows_remote_capped(str text, struct buf *out) {
