@@ -655,7 +655,7 @@ static void ui_drop_connection(struct ui_run_state *r) {
 
 // Takes in what the player sent; a player may disconnect or change while fzt owns the terminal.
 static void ui_drain(struct ui_run_state *r) {
-    // The clock counts the PC's sleep, in which nothing is sent and nothing is late: every wait goes on from here.
+    // On Windows the clock counts the PC's sleep, in which nothing is sent and nothing is late: every wait goes on from here.
     uint64_t now = ui_now(), away = now - r->looked;
     r->looked = now;
     if (away > UI_AWAY_MS) {
