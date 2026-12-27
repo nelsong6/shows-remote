@@ -51,11 +51,11 @@ The test kit's kept saves are in `test/<declaration hash>.save`.
 
 ## Build and verify
 
-ix/builder builds it and its tests, under ASan and UBSan. In an ix/ix checkout (its ix.md, §8.1):
+ix/builder builds it and its tests, under ASan and UBSan.
+From a pushed branch (a session in ix has its `build` tool):
 
 ```powershell
-bootstrap test ix/shows-remote=<this checkout>
-.\out\debug\bin\ix.shows-remote.exe status --json
+genesis part ix/shows-remote:<branch>
 ```
 
 The libraries it uses are listed in `uses`. Protocol changes are checked against the desktop's

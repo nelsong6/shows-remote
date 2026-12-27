@@ -9,7 +9,7 @@ PowerShell below is development tooling only.
 From the feature worktree, at most four jobs (this is a gaming PC):
 
 ```powershell
-bootstrap test ix/shows-remote=<this checkout>   # in an ix/ix checkout (ix.md §8.1)
+genesis part ix/shows-remote:<branch>   # from a pushed branch
 ```
 
 The builder builds the program and each `test/*.c` and runs them under ASan and UBSan; a test's
